@@ -138,6 +138,27 @@ terraform destroy
 
 AWS limits you to 100 instance creations and deletions combined in 30 days, so avoid creating and destroying it repeatedly.
 
+## Commit checks
+
+A Git pre-commit hook in `.githooks` checks the staged changes and stops the commit if it finds:
+
+- Passwords, keys, or tokens, using [gitleaks](https://github.com/gitleaks/gitleaks).
+- Files that should stay local, such as Terraform state, `.tfvars` files, saved plans, private keys, and `.env` files.
+- High or critical insecure Terraform settings or vulnerable dependencies, using [Trivy](https://github.com/aquasecurity/trivy).
+- Terraform files that need formatting.
+
+Git does not turn hooks on when you clone, so run these once in each clone:
+
+```bash
+brew install gitleaks trivy
+```
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook can miss things, and `git commit --no-verify` skips it, so still review what you commit. If gitleaks flags something that is not a secret, add `gitleaks:allow` in a comment on that line.
+
 ## State
 
 Terraform state is stored locally in `terraform.tfstate`, which Git ignores along with every `.tfvars` file. Keep the state file: without it, Terraform no longer knows about the instance. Use a remote backend, such as S3, if more than one person will manage it.

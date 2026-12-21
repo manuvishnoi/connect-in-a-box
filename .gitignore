@@ -3,9 +3,16 @@
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfvars.json
 *.tfplan
 crash.log
 crash.*.log
 
 # macOS
 .DS_Store
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key

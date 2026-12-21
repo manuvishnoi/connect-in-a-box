@@ -1,0 +1,15 @@
+# Adds to the rules that come with gitleaks.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "literal-password"
+description = "Password, secret, or token written directly in a file"
+regex = '''(?i)[a-z0-9_-]*(?:password|passwd|secret|token)[a-z0-9_-]*["']?\s*[:=]\s*["']([^"'\s<>$]{8,})["']'''
+secretGroup = 1
+
+[[rules]]
+id = "user-passwords-map"
+description = "Value inside a user_passwords map"
+regex = '''user_passwords\s*=\s*\{[^}]*?=\s*["']([^"'\s<>$]{8,})["']'''
+secretGroup = 1

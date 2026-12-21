@@ -1,0 +1,68 @@
+#!/bin/bash
+# Blocks commits that contain secrets, files that should stay local, or
+# insecure Terraform. Only staged content is checked.
+#
+# Turn it on once per clone: git config core.hooksPath .githooks
+
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Apps such as VS Code may not have Homebrew on their PATH.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+failed=0
+fail() {
+  printf '\n[pre-commit] BLOCKED: %s\n' "$1" >&2
+  failed=1
+}
+
+for tool in gitleaks trivy terraform; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "[pre-commit] $tool is not installed. See \"Commit checks\" in README.md." >&2
+    exit 1
+  fi
+done
+
+# 1. Files that should never be checked in, even with git add --force.
+while IFS= read -r -d '' path; do
+  name=$(basename "$path" | tr '[:upper:]' '[:lower:]')
+  case "$name" in
+    *.example) continue ;;
+    *.tfstate | *.tfstate.* | *.tfvars | *.tfvars.json | *.tfplan | crash.log | crash.*.log | \
+      .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | \
+      id_rsa* | id_ed25519* | id_ecdsa* | credentials | credentials.csv | *accesskeys.csv | .netrc | .npmrc)
+      fail "$path should not be checked in."
+      ;;
+  esac
+  case "/$path" in
+    */.terraform/* | */.aws/* | */.ssh/*) fail "$path should not be checked in." ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMRT -z)
+
+# 2. Passwords, keys, and tokens in the staged changes.
+if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn --verbose . >&2; then
+  fail "gitleaks found a possible secret, or could not run."
+fi
+
+# 3. Terraform formatting, insecure settings, and vulnerable dependencies,
+#    checked on a copy of what would be committed.
+snapshot=$(mktemp -d) || exit 1
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/" || exit 1
+
+if ! terraform fmt -check -recursive "$snapshot" >/dev/null; then
+  fail "Terraform files need formatting. Run: terraform fmt -recursive"
+fi
+
+if ! trivy filesystem --scanners misconfig,vuln --severity HIGH,CRITICAL --exit-code 1 \
+  --quiet --disable-telemetry --skip-version-check "$snapshot" >&2; then
+  fail "Trivy found a high or critical issue, or could not run."
+fi
+
+if [ "$failed" -ne 0 ]; then
+  printf '\n[pre-commit] Commit stopped. Fix the items above, stage the fixes, and commit again.\n' >&2
+  exit 1
+fi
+
+echo "[pre-commit] All checks passed."
