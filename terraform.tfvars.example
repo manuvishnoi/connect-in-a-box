@@ -1,0 +1,14 @@
+# Copy this file to terraform.tfvars and edit the values.
+
+aws_region = "us-east-1"
+
+# Must be unique across all of Amazon Connect.
+instance_alias = "change-me-connect"
+
+# CONNECT_MANAGED or SAML. Cannot be changed after creation.
+identity_management_type = "CONNECT_MANAGED"
+
+inbound_calls_enabled     = true
+outbound_calls_enabled    = true
+contact_flow_logs_enabled = true
+contact_lens_enabled      = true
