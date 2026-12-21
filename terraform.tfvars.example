@@ -12,3 +12,14 @@ inbound_calls_enabled     = true
 outbound_calls_enabled    = true
 contact_flow_logs_enabled = true
 contact_lens_enabled      = true
+
+# Users to create, keyed by sign-in name. Put their initial passwords in
+# passwords.auto.tfvars, not in this file.
+# users = {
+#   "jdoe" = {
+#     first_name        = "Jane"
+#     last_name         = "Doe"
+#     email             = "jdoe@example.com"
+#     security_profiles = ["Team Agent"]
+#   }
+# }

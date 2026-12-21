@@ -61,3 +61,95 @@ variable "tags" {
     ManagedBy = "terraform"
   }
 }
+
+variable "security_profiles" {
+  description = "Security profiles to create, keyed by profile name. base_profile copies the permissions of a profile that already exists in the instance, permissions adds to them, and excluded_permissions removes from them."
+  type = map(object({
+    description          = optional(string)
+    base_profile         = optional(string)
+    permissions          = optional(set(string), [])
+    excluded_permissions = optional(set(string), [])
+  }))
+  default = {
+    "Team Admin" = {
+      description  = "Full administration of the instance"
+      base_profile = "Admin"
+    }
+    "Team Supervisor" = {
+      description  = "Manages agents, queues, and reporting"
+      base_profile = "CallCenterManager"
+      # These actions are hard to undo, so they are left to admins.
+      excluded_permissions = [
+        "ContactFlowModules.Delete",
+        "ContactFlows.Delete",
+        "DeleteCallRecordings",
+        "PhoneNumbers.Release",
+      ]
+    }
+    "Team Agent" = {
+      description  = "Handles contacts in the Contact Control Panel"
+      base_profile = "Agent"
+    }
+  }
+
+  validation {
+    condition = length(setintersection(
+      [for name in keys(var.security_profiles) : lower(name)],
+      ["admin", "agent", "callcentermanager", "qualityanalyst"]
+    )) == 0
+    error_message = "Admin, Agent, CallCenterManager, and QualityAnalyst are built in. Use a different profile name."
+  }
+
+  validation {
+    condition     = alltrue([for profile in var.security_profiles : profile.base_profile != null || length(profile.permissions) > 0])
+    error_message = "Each security profile needs a base_profile, permissions, or both."
+  }
+}
+
+variable "users" {
+  description = "Users to create, keyed by sign-in name. security_profiles takes names from var.security_profiles or profiles that already exist in the instance."
+  type = map(object({
+    first_name                 = string
+    last_name                  = string
+    email                      = optional(string)
+    security_profiles          = set(string)
+    routing_profile            = optional(string, "Basic Routing Profile")
+    desk_phone_number          = optional(string)
+    auto_accept                = optional(bool, false)
+    after_contact_work_seconds = optional(number, 0)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.users) : can(regex("^[a-zA-Z0-9_.@-]{1,64}$", name))])
+    error_message = "User names can contain only letters, digits, and the characters _ - . @"
+  }
+
+  validation {
+    condition     = alltrue([for user in var.users : length(user.security_profiles) >= 1 && length(user.security_profiles) <= 10])
+    error_message = "Each user needs between 1 and 10 security profiles."
+  }
+
+  validation {
+    condition     = alltrue([for user in var.users : user.desk_phone_number == null || can(regex("^\\+[1-9][0-9]{1,14}$", user.desk_phone_number))])
+    error_message = "desk_phone_number must be in E.164 format, such as +12025550123."
+  }
+}
+
+variable "user_passwords" {
+  description = "Initial passwords, keyed by sign-in name. Required for each new user with CONNECT_MANAGED. Terraform stores these in its state file."
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+
+  validation {
+    condition = alltrue([
+      for password in values(var.user_passwords) :
+      can(regex("^\\S{8,64}$", password)) &&
+      can(regex("[a-z]", password)) &&
+      can(regex("[A-Z]", password)) &&
+      can(regex("[0-9]", password))
+    ])
+    error_message = "Each password needs 8 to 64 characters without spaces, including a lowercase letter, an uppercase letter, and a digit."
+  }
+}

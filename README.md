@@ -1,10 +1,14 @@
 # connect-in-a-box
 
-AWS Connect exploration. This repository contains Terraform that creates an Amazon Connect instance.
+AWS Connect exploration. This repository contains Terraform that creates an Amazon Connect instance, its security profiles, and its users.
 
 ## What it creates
 
-One Amazon Connect instance, with inbound and outbound calls, flow logs, and Contact Lens enabled by default. It does not claim a phone number or create users, queues, or flows.
+- One Amazon Connect instance, with inbound and outbound calls, flow logs, and Contact Lens enabled by default.
+- Three security profiles: `Team Admin`, `Team Supervisor`, and `Team Agent`.
+- Any users you define. There are none by default.
+
+It does not claim a phone number or create queues or flows.
 
 ## Before you start
 
@@ -37,7 +41,64 @@ One Amazon Connect instance, with inbound and outbound calls, flow logs, and Con
    terraform apply
    ```
 
-When it finishes, Terraform prints the outputs listed below. To set up the instance's first admin user, open the instance from the Amazon Connect page in the AWS console.
+When it finishes, Terraform prints the outputs listed below. To sign in, use a user you [created with Terraform](#users), or open the instance from the Amazon Connect page in the AWS console.
+
+## Security profiles
+
+A security profile decides what a user can see and do. Each default profile copies the permissions of one that Amazon Connect creates in every instance:
+
+| Profile | Copies |
+| --- | --- |
+| `Team Admin` | `Admin` |
+| `Team Supervisor` | `CallCenterManager`, without releasing phone numbers or deleting flows, flow modules, or call recordings |
+| `Team Agent` | `Agent` |
+
+The names differ from the built-in ones because Amazon Connect already uses `Admin` and `Agent`.
+
+To change them, set `security_profiles` in `terraform.tfvars`. Your value replaces all three defaults, so include every profile you want to keep. Use `base_profile` to copy an existing profile, `permissions` to list permissions, or both to add to a copy. Use `excluded_permissions` to remove some from a copy:
+
+```hcl
+security_profiles = {
+  "Team Agent" = {
+    description  = "Handles contacts in the Contact Control Panel"
+    base_profile = "Agent"
+    permissions  = ["CustomerProfiles.View"]
+  }
+}
+```
+
+A copied profile follows its base: if the built-in profile's permissions change, the next `terraform plan` shows the same change here.
+
+## Users
+
+1. Define the users in `terraform.tfvars`. Each user needs at least one security profile, either from `security_profiles` or already in the instance.
+
+   ```hcl
+   users = {
+     "jdoe" = {
+       first_name        = "Jane"
+       last_name         = "Doe"
+       email             = "jdoe@example.com"
+       security_profiles = ["Team Agent"]
+     }
+   }
+   ```
+
+2. Unless you use SAML, create `passwords.auto.tfvars` with an initial password for each new user. Passwords need 8 to 64 characters, including a lowercase letter, an uppercase letter, and a digit.
+
+   ```hcl
+   user_passwords = {
+     "jdoe" = "<initial password>"
+   }
+   ```
+
+3. Run `terraform plan`, then `terraform apply`.
+
+Git ignores both files, but Terraform also saves the passwords as plain text in `terraform.tfstate`. Use temporary passwords, have each user change theirs after signing in, and keep the state file private. Terraform sets a password only when it creates the user, so changing it here later has no effect.
+
+Optional user settings are `routing_profile` (default `Basic Routing Profile`), `desk_phone_number` (a softphone is used without it), `auto_accept`, and `after_contact_work_seconds`.
+
+Removing a user or profile from these settings deletes it from the instance on the next apply.
 
 ## Settings
 
@@ -50,6 +111,9 @@ When it finishes, Terraform prints the outputs listed below. To set up the insta
 | `outbound_calls_enabled` | `true` | Make outgoing calls |
 | `contact_flow_logs_enabled` | `true` | Enable flow logs in CloudWatch |
 | `contact_lens_enabled` | `true` | Make Contact Lens available |
+| `security_profiles` | the three profiles above | Security profiles to create |
+| `users` | none | Users to create |
+| `user_passwords` | none | Initial passwords; keep them in `passwords.auto.tfvars` |
 | `tags` | `Project`, `ManagedBy` | Tags applied to every resource |
 
 ## Outputs
@@ -61,6 +125,8 @@ When it finishes, Terraform prints the outputs listed below. To set up the insta
 | `instance_status` | Instance status |
 | `service_role` | Service role used by the instance |
 | `access_url` | Sign-in URL |
+| `security_profile_ids` | IDs of the security profiles Terraform created |
+| `user_ids` | IDs of the users Terraform created |
 
 ## Delete the instance
 
@@ -74,4 +140,4 @@ AWS limits you to 100 instance creations and deletions combined in 30 days, so a
 
 ## State
 
-Terraform state is stored locally in `terraform.tfstate`, which Git ignores along with `terraform.tfvars`. Keep the state file: without it, Terraform no longer knows about the instance. Use a remote backend, such as S3, if more than one person will manage it.
+Terraform state is stored locally in `terraform.tfstate`, which Git ignores along with every `.tfvars` file. Keep the state file: without it, Terraform no longer knows about the instance. Use a remote backend, such as S3, if more than one person will manage it.
