@@ -37,11 +37,8 @@ def load_story():
         call = {key: value for key, value in call.items() if value is not None}
         call["language"] = "es" if call.get("queue", "").endswith(" ES") else "en"
         call["vipTier"] = "none"
-        call["intent"] = "recall" if call.get("queue", "").startswith("Recall") else "order_status"
         if call["id"] in callbacks:
             call["callback"] = True
-        if call["urgency"] == "high":
-            call["assistantSummary"] = "Has a recalled batch (high severity). No one is sick."
         story["calls"].append(call)
     return story
 
@@ -51,7 +48,7 @@ def build_events(story, to_time):
     timeline = []
     for call in story["calls"]:
         contact_id = str(uuid.uuid4())
-        copied = ("customerId", "vipTier", "language", "intent", "urgency", "assistantSummary")
+        copied = ("customerId", "vipTier", "language", "intent", "illness")
         attributes = {key: call[key] for key in copied if key in call}
         attributes["assistantOutcome"] = {"SelfServed": "resolved", "LeftEarly": "none"}.get(call["outcome"], "transfer")
         if "name" in call:
@@ -212,7 +209,7 @@ def goals(story, totals):
     recall = [call for call in calls if call["intent"] == "recall"]
     others = [call for call in calls if call["intent"] != "recall"]
     line = [call for call in recall if "queued" in call]
-    sick = [call["answered"] - call["queued"] for call in line if insights.may_be_sick(call)]
+    sick = [call["answered"] - call["queued"] for call in line if "illness" in call]
     quick = [call for call in line if "answered" in call and call["answered"] - call["queued"] <= 120]
 
     def resolved(group):
@@ -239,6 +236,14 @@ def script(story, path):
         f"A snack recall floods the phone line. In {round(story['ends'] / 60)} minutes the audience sees the surge build, an "
         "allergic reaction reach a supervisor in seconds, and the line come back under control. Every caller is made up.",
         "",
+        "**The message:** on the worst day of the year, the sickest caller gets help first, and the assistant takes the routine calls.",
+        "",
+        "1. Before the surge, call in on a real phone as Aiko. The assistant answers an order question with no agent.",
+        "2. Start the simulated surge. Recall calls pile up and the alarm turns red.",
+        "3. Diego's daughter is sick. He has no VIP status, and he is answered ahead of Maya, a platinum customer.",
+        "4. Sam wants to cancel, stays upset, and counts under \"Call back today\".",
+        "5. Close on the goals and results below. The next step, which isn't built, is to call affected customers before they call you.",
+        "",
         "## Two ways to run it",
         "",
         "| | Simulated calls | Real calls |",
@@ -247,7 +252,7 @@ def script(story, path):
         "| What you need | An AWS sign-in on this computer | A phone, and someone signed in as an agent |",
         "| What it proves | Alerts, dashboard, metrics, and the recall surge alarm | The voice assistant, routing, recording, and Contact Lens |",
         "",
-        "Use both: start the simulated surge, then call in yourself while the dashboard is busy.",
+        "Use both: make the real call first, then start the simulated surge.",
         "",
         "Simulated calls are events, not phone calls. They do not reach the assistant, the queues in Amazon Connect, or an agent, and there is nothing to record. The dashboard marks them *simulated*.",
         "",
@@ -295,7 +300,7 @@ def script(story, path):
         "",
         f"By the end: {len(story['calls'])} calls, {totals['Handled']} handled by agents, {totals['SelfServed']} by the assistant alone, "
         f"{totals['LeftEarly']} caller who left before reaching a queue, "
-        f"{totals['Abandoned']} callers who hung up waiting, {totals['CallbackBooked']} callback booked, "
+        f"{totals['Abandoned']} who hung up waiting, {totals['CallbackBooked']} callback booked, "
         f"{totals['UpsetCallers']} upset callers of whom {totals['Recovered']} calmed down. "
         f"The longest wait before an agent answered was {clock(max(waits))}.",
         "",
@@ -312,15 +317,15 @@ def script(story, path):
         "The assistant's lines are what it really says, checked by a test. To act a call out on a real phone, read the caller's lines and have someone signed in as the agent read theirs. "
         "The assistant leads the first part, so wait for each question before you answer. The exact order dates depend on the day.",
         "",
-        "To be greeted as one of these customers, add your own phone number to `terraform.tfvars` with the customer's ID, such as `C1002` for Diego, and run `terraform apply`:",
+        "To be greeted as one of these customers, add your own phone number to `terraform.tfvars` with the customer's ID, such as `C1006` for Aiko or `C1002` for Diego, and run `terraform apply`:",
         "",
         "```hcl",
-        'crunch_demo_callers = { "+1XXXXXXXXXX" = "C1002" }',
+        'crunch_demo_callers = { "+1XXXXXXXXXX" = "C1006" }',
         "```",
         "",
         "Without that, the assistant treats you as a new caller, offers Spanish by keypad, and doesn't know your orders.",
         "",
-        "\"Someone may be sick\" fires as soon as the caller joins the line. The other alerts come from Contact Lens, which listens once an agent answers. Their words match its rules. "
+        "\"Someone may be sick\" fires as soon as the caller joins the line. The other alerts come from Contact Lens, which checks what callers say. Their words match its rules. "
         "Upset and calmer alerts depend on how Contact Lens scores the last minute, so sound like you mean it and allow up to a minute.",
     ]
     for call in story["calls"]:
@@ -334,7 +339,7 @@ def script(story, path):
         out += ["", f"### {call['name']} ({', '.join(details)})", "", call["summary"], ""]
         entries = [(at, f"**{who}:** {text}") for at, who, text in call["lines"]]
         entries += [(at, f"*Alert: {insights.ALERTS[action]['title']}.*") for at, action in call.get("alerts", [])]
-        if "queued" in call and insights.may_be_sick(call):
+        if "illness" in call:
             entries.append((call["queued"], f"*Alert: {insights.ALERTS[insights.TOLD_ASSISTANT]['title']}.*"))
         out += [f"- {clock(at)} {text}" for at, text in sorted(entries, key=lambda entry: entry[0])]
     out += [

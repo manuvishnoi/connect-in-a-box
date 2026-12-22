@@ -149,18 +149,23 @@ class Alerts(Harness):
         self.run_events(event("CONNECTED_TO_AGENT", 40, **self.queue, **self.agent), rule("SAFETY_REPORT", 50), rule("SAFETY_REPORT", 55))
         row = self.store.get("c1")
         self.assertEqual((row["lastAlert"], row["lastAlertLevel"]), ("Possible illness reported", "critical"))
-        self.assertEqual((row["customerName"], row["urgency"]), ("Diego Marín", "high"))
+        self.assertEqual(row["customerName"], "Diego Marín")
         self.assertEqual(self.metric_names().count("SafetyReports"), 1)
         self.assertEqual(self.connect.updates, [("c1", {"sentiment": "negative"})])
 
     def test_illness_told_to_the_assistant_alerts_and_counts_once(self):
-        self.connect.found["c1"]["urgency"] = "high"
+        self.connect.found["c1"]["illness"] = "unsure"
         answered = event("CONNECTED_TO_AGENT", 40, **self.queue, **self.agent)
         self.run_events(event("QUEUED", 10, **self.queue), answered)
         self.assertEqual(self.store.get("c1")["lastAlert"], "Someone may be sick")
         self.run_events(rule("SAFETY_REPORT", 50))
         self.assertEqual(self.store.get("c1")["lastAlert"], "Possible illness reported")
         self.assertEqual(self.metric_names().count("SafetyReports"), 1)
+
+    def test_no_illness_alert_when_no_one_is_sick(self):
+        self.connect.found["c1"].update(illness="no", urgency="high")
+        self.run_events(event("QUEUED", 10, **self.queue))
+        self.assertNotIn("safety", self.store.get("c1"))
 
     def test_calmer_only_counts_after_upset(self):
         self.run_events(rule("CALLER_CALMER", 10))

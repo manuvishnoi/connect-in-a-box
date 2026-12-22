@@ -29,8 +29,8 @@ EVENT_STAGE = {
     "DISCONNECTED": "ended",
 }
 
-# Contact Lens only hears the conversation with an agent. This alert covers what
-# the caller told the assistant or the keypad menu before that.
+# Raised when the caller told the assistant or the keypad menu that someone is or
+# may be sick, so the supervisor knows before an agent answers.
 TOLD_ASSISTANT = "TOLD_ASSISTANT"
 
 # Contact Lens rule action name -> what it means. "level" is how the
@@ -80,7 +80,7 @@ ALERTS = {
     },
 }
 
-ATTRIBUTES = ("customerId", "customerName", "vipTier", "language", "intent", "urgency", "assistantSummary")
+ATTRIBUTES = ("customerId", "customerName", "vipTier", "language", "intent")
 
 
 def parse_time(value):
@@ -89,20 +89,6 @@ def parse_time(value):
 
 def epoch(value):
     return int(parse_time(value).timestamp())
-
-
-def may_be_sick(attributes):
-    """Whether an urgent recall call could involve someone who is ill.
-
-    A caller with a dangerous batch is urgent too, but the assistant then notes
-    that no one is sick. Anything else, including no note at all, counts as
-    possibly sick, so a change in wording causes extra alerts, not missed ones.
-    """
-    return (
-        attributes.get("intent") == "recall"
-        and attributes.get("urgency") == "high"
-        and "No one is sick" not in attributes.get("assistantSummary", "")
-    )
 
 
 def last_part(arn):
@@ -337,7 +323,7 @@ class Insights:
         if metrics:
             self.emit(metric_line(when, queue, metrics))
         # Checked again when an agent answers, in case the first look failed.
-        if stage in ("queued", "answered") and may_be_sick(attributes):
+        if stage in ("queued", "answered") and attributes.get("illness") in ("yes", "unsure"):
             self.told_assistant(contact_id, when, queue)
         return stage
 
@@ -393,7 +379,6 @@ class Insights:
                 fields["agent"] = agent
         if action == "SAFETY_REPORT":
             fields["safety"] = True
-            fields["urgency"] = "high"
 
         old = self.store.add_alert(contact_id, action, fields)
         if old is None:

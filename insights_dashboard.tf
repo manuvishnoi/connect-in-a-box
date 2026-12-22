@@ -145,7 +145,7 @@ resource "aws_cloudwatch_dashboard" "supervisor" {
 
 resource "aws_cloudwatch_metric_alarm" "recall_surge" {
   alarm_name          = "crunch-recall-surge"
-  alarm_description   = "Recall calls are arriving faster than usual. Move agents to the Recall queues."
+  alarm_description   = "Recall calls are arriving faster than usual. Bring in more agents."
   namespace           = local.insights_namespace
   metric_name         = "Queued"
   dimensions          = { Queue = "Recall" }

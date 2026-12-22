@@ -46,13 +46,12 @@ def visible(row, now):
 
 
 def priority(row):
-    """Sick callers first, then upset, urgent, and VIP ones, then the longest wait."""
+    """Sick callers first, then upset ones, then VIPs, then the longest wait."""
     ended = row["stage"] == "ended"
     return (
         ended,
         not row.get("safety"),
         row.get("mood") != "upset",
-        row.get("urgency") != "high",
         row.get("vipTier", "none") == "none",
         row["stage"] != "queued",
         int(row.get("queuedAt", row["updatedAt"])),
@@ -85,8 +84,6 @@ def queue_tiles(rows, now):
 
 def table_row(row, now):
     tags = []
-    if row.get("urgency") == "high":
-        tags.append("urgent")
     if row.get("vipTier", "none") != "none":
         tags.append(f"{escape(str(row['vipTier']))} VIP")
     if row.get("language") == "es":
