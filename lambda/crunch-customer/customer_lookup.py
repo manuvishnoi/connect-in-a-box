@@ -121,10 +121,14 @@ def greeting(customer, batch):
         text = f"Hola, {name}. Gracias por llamar a Crunch Co."
         if batch:
             text += f" Uno de sus pedidos incluye {batch['product']}, que estamos retirando del mercado."
+            if batch["severity"] == "high":
+                text += f" Por favor, no lo coma, porque contiene {batch['reasonEs'].lower()}."
         return text
     text = f"Hi {name}, thanks for calling Crunch Co."
     if batch:
         text += f" One of your orders includes {batch['product']}, which we are recalling."
+        if batch["severity"] == "high":
+            text += f" Please do not eat it, because it contains {batch['reason'].lower()}."
     return text
 
 
@@ -163,7 +167,10 @@ def screen(request, result):
 
 
 def next_step(request, result):
-    if request.get("urgency").lower() == "high":
+    illness = request.get("illness").lower()
+    if illness == "yes":
+        return "Someone got sick. Make sure they are getting medical help, then take the details."
+    if request.get("urgency").lower() == "high" and illness != "no":
         return "Urgent. Ask first whether anyone is unwell. If so, tell them to get medical help now."
     if result["recallSeverity"] == "high":
         return "Tell the caller not to eat the recalled snack, then offer the refund and replacement."

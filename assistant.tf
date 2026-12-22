@@ -16,8 +16,9 @@ data "archive_file" "assistant" {
 
 locals {
   assistant_backend_arns = {
-    ORDER_STATUS_ARN = aws_lambda_function.crunch_order_status.arn
-    CREATE_CASE_ARN  = aws_lambda_function.crunch_create_case.arn
+    CUSTOMER_LOOKUP_ARN = aws_lambda_function.crunch_customer_lookup.arn
+    ORDER_STATUS_ARN    = aws_lambda_function.crunch_order_status.arn
+    CREATE_CASE_ARN     = aws_lambda_function.crunch_create_case.arn
   }
 }
 
@@ -202,7 +203,7 @@ locals {
         Parameters = {
           TargetContact = "Current"
           Attributes = {
-            for name in ["intent", "urgency", "assistantOutcome", "assistantSummary", "orderId", "batchId", "caseId"] :
+            for name in ["intent", "urgency", "illness", "assistantOutcome", "assistantSummary", "orderId", "batchId", "caseId"] :
             name => "$.Lex.SessionAttributes.${name}"
           }
         }
@@ -225,7 +226,7 @@ locals {
 resource "aws_connect_contact_flow_module" "assistant" {
   instance_id = aws_connect_instance.this.id
   name        = "Crunch Assistant"
-  description = "Runs CrunchAssistant, then sets intent, urgency, and assistantOutcome"
+  description = "Runs CrunchAssistant, then sets intent, urgency, illness, and assistantOutcome"
 
   content = jsonencode({
     Version     = "2019-10-30"

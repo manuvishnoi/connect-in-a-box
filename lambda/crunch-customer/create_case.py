@@ -22,10 +22,12 @@ def handler(event, context):
     intent = request.get("intent").lower()
     if intent not in INTENTS:
         intent = "support"
-    illness = request.get("illness").lower() in ("true", "yes")
+    reported = request.get("illness").lower()
+    illness = reported in ("true", "yes")
     batch = common.get_batch(common.normalize_batch_id(request.get("batchId")))
     urgent = (
         illness
+        or reported == "unsure"
         or request.get("urgency").lower() == "high"
         or (intent == "recall" and batch is not None and batch["severity"] == "high")
     )

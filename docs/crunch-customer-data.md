@@ -7,7 +7,7 @@ Three Lambda functions give the Crunch Co. demo its customers, orders, recalled 
 - **Terraform addresses:** `aws_lambda_function.crunch_customer_lookup`, `aws_lambda_function.crunch_order_status`, and `aws_lambda_function.crunch_create_case`. Use `.arn` on these. Do not build the ARN by hand.
 - **Every output is a string, and every listed key is always present.** Yes/no values are `"true"` or `"false"`. Unknown values are `""`. In a flow, use response type `STRING_MAP` and read `$.External.<key>`.
 - **Not finding something is a normal answer**, not an error (`found` is `"false"`). The Error branch only means that something broke.
-- **Input comes from the first place that has it:** the parameters, then the contact attribute of the same name (`customerId`, `language`, `intent`, `urgency` only), then the caller's phone number.
+- **Input comes from the first place that has it:** the parameters, then the contact attribute of the same name (`customerId`, `language`, `intent`, `urgency`, `sentiment`, `illness` only), then the caller's phone number.
 - **Two ways to call them:**
   - From a flow, with `InvokeLambdaFunction`. The caller's number and the contact ID arrive by themselves.
   - From another Lambda function, with a flat object such as `{"phone": "+12125550101"}`. The caller needs `lambda:InvokeFunction` on the function. They do not accept Lex events directly, so the assistant's own Lex function should call them this way.
@@ -36,7 +36,7 @@ Recognizes a caller. Call it first in the main flow.
 | `recallAffected` | `true` if any of the customer's orders contains a recalled batch |
 | `recallOrderId`, `recallBatchId`, `recallProduct`, `recallReason`, `recallSeverity`, `recallAction` | The most severe match, or `""`. Severity is `high` or `moderate`. |
 | `openCaseId`, `openCaseSummary` | Newest open case, or `""` |
-| `greeting` | One sentence to speak, in the customer's language |
+| `greeting` | What to say first, in the customer's language. It warns about a recalled batch, and for a `high` severity one says not to eat it and why. |
 
 Save `customerId`, `customerName`, `vipTier`, and `language` as contact attributes. Also save `$.ContactId` as `callContactId`, which the agent's screen needs.
 
@@ -76,7 +76,7 @@ Opens a case. It is safe to call twice: the same `contactId` and `intent` return
 | `intent` | no | `order_status`, `new_order`, `support`, `recall`. Anything else becomes `support`. |
 | `urgency` | no | `normal` or `high` |
 | `summary` | no | What the caller said. Cut to 500 characters. |
-| `illness` | no | `true` if someone got sick. Always makes the case `high`. |
+| `illness` | no | `yes` (or `true`) if someone got sick, `unsure` if nobody could say. Both make the case `high`. Defaults to the contact attribute. |
 | `customerId`, `phone`, `language` | no | As above |
 | `orderId`, `batchId` | no | What the case is about. `batchId` can be `LOT-4417` or `4417`. A batch we are not recalling is ignored. |
 | `contactId` | no | Defaults to the first contact ID of the call |

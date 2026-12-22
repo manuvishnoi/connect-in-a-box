@@ -119,12 +119,13 @@ def test_recall_and_newest_order(functions):
     assert result["openOrderCount"] == "1"
     assert (result["recallAffected"], result["recallBatchId"]) == ("true", "LOT-4417")
     assert result["recallSeverity"] == "high"
-    assert "recalling" in result["greeting"]
+    assert "do not eat it, because it contains undeclared peanuts" in result["greeting"]
 
 
 def test_spanish_greeting(functions):
     result = functions["lookup"](flow_event("+13055550102"), None)
     assert result["greeting"].startswith("Hola, Diego")
+    assert "no lo coma, porque contiene cacahuates no declarados" in result["greeting"]
 
 
 def test_unknown_and_hidden_callers(functions):
@@ -233,6 +234,7 @@ def test_illness_and_recall_are_urgent(functions):
         return functions["case"](flow_event(contact_id=contact, **parameters), None)["urgency"]
 
     assert urgency("a", intent="recall", batchId="4417") == "high"
+    assert urgency("d", intent="recall", illness="unsure") == "high"
     assert urgency("b", intent="recall", batchId="LOT-4423") == "normal"
     assert urgency("c", intent="order_status", batchId="4417") == "normal"
 
