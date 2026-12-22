@@ -231,8 +231,8 @@ def test_the_agent_reuses_the_assistants_case(call, cases):
 
 
 @pytest.mark.xfail(strict=True, reason="assistant: does not set the illness attribute yet")
-def test_sick_caller_is_urgent_even_when_closed(call, cases):
-    c = call(phone=TOM, open_=False, staffed=0, talk=[turn("RecallReport", "I got sick", Symptoms="yes")])
+def test_sick_caller_is_first_even_with_nobody_staffed(call, cases):
+    c = call(phone=TOM, staffed=0, talk=[turn("RecallReport", "I got sick", Symptoms="yes")])
     check(c, "queued", "Recall", "1")
     assert "9 1 1" in heard(c) and cases()[0]["illness"]
 
@@ -245,7 +245,7 @@ def test_wrong_date_batch_ends_with_the_assistant(call, cases):
 
 
 def test_priya_the_gold_customer_asks_for_a_person(call):
-    c = call(phone=PRIYA, open_=False, talk=[turn("OrderStatus", "where is my order"), turn("SpeakToAgent", "a person")])
+    c = call(phone=PRIYA, talk=[turn("OrderStatus", "where is my order"), turn("SpeakToAgent", "a person")])
     check(c, "queued", "VIP", "3")
     assert "delayed" in heard(c)
 
@@ -335,7 +335,7 @@ def test_dashboard_counts_calls_the_assistant_finished(call):
 
 
 def test_dashboard_counts_booked_callbacks(call):
-    c = call(phone=TOM, open_=False, keys={"en_closed": "1"}, talk=[turn("Support", "help")])
+    c = call(phone=TOM, staffed=0, keys={"en_busy": "1"}, talk=[turn("Support", "help")])
     assert c.result == "callback" and watch(c)[2] == {"CallbackBooked"}
 
 
@@ -344,12 +344,6 @@ def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
     c = call(phone=DIEGO, talk=[turn("RecallReport", "mi hija tuvo una reacción alérgica", Symptoms="yes")])
     row, alerts, metrics = watch(c)
     assert row.get("safety") and alerts and "SafetyReports" in metrics
-
-
-@pytest.mark.xfail(strict=True, reason="insights: every call that ends without a queue counts as handled by the assistant")
-def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):
-    c = call(phone=TOM, open_=False, talk=[turn("Support", "help")])
-    assert c.result == "hung up" and "SelfServed" not in watch(c)[2]
 
 
 # When something breaks

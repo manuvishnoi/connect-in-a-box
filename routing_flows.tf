@@ -1,8 +1,8 @@
 # Call flows for the Crunch Co. demo.
 #
 #   Crunch Main Inbound      recognize the caller, pick a language, find out what they need
-#     -> Crunch Route Call   open a recall case, choose queue and priority, check hours, offer callbacks
-#       -> Crunch In Queue   hold messages, and a callback offer every 45 seconds
+#     -> Crunch Route Call   open a recall case, choose queue and priority, offer a callback when busy
+#       -> Crunch In Queue   hold messages, a callback offer every 45 seconds, a longest wait
 #   Crunch Agent Whisper     tells the agent who is calling before they are connected
 #   Crunch Callback Whisper  what customers hear first when Crunch Co. calls them
 #
@@ -20,10 +20,8 @@ locals {
       menu         = "For the status of an order, press 1. To place a new order, press 2. For help with something else, press 3. If you are calling about our snack recall, press 4."
       menu_again   = "Sorry, I didn't get that."
       sick         = "Please stop eating the recalled snack. If anyone has felt sick after eating it, press 1. Otherwise, press 2."
-      goodbye      = "Thank you for calling Crunch Co. Goodbye."
-      goodbye_done = "Goodbye."
+      goodbye      = "Goodbye."
       busy         = "Everyone is helping other customers right now. To keep your place in line and get a call back, press 1. To stay on the line, press 2."
-      closed       = "Our team is away right now. We're open weekdays from 8 AM to 8 PM, and Saturdays from 10 AM to 6 PM, Eastern time. If you'd like us to call you back, press 1. Otherwise, press 2."
       number       = "We'll call the number you're calling from. If that's right, press 1. To use a different number, press 2."
       number_enter = "Enter your ten digit phone number, starting with the area code."
       number_again = "Sorry, that number didn't work."
@@ -41,6 +39,7 @@ locals {
         "If someone is having trouble breathing or feels very ill, hang up and call 9 1 1 now.",
       ]
       hold_offer = "Would you rather get a call back? You'll keep your place in line. Press 1 for a callback, or stay on the line."
+      hold_end   = "Thank you for your patience. You've waited long enough, so we'll call you back instead."
       calling    = "Hello, this is Crunch Co. calling. This call may be recorded. One moment while I connect you."
     }
     es = {
@@ -48,10 +47,8 @@ locals {
       menu         = "Para saber el estado de un pedido, oprima 1. Para hacer un pedido nuevo, oprima 2. Si necesita ayuda con otra cosa, oprima 3. Si llama por el retiro de nuestros productos, oprima 4."
       menu_again   = "Disculpe, no entendí."
       sick         = "Por favor, deje de comer el producto retirado. Si alguien se ha sentido mal después de comerlo, oprima 1. Si no, oprima 2."
-      goodbye      = "Gracias por llamar a Crunch Co. Hasta luego."
-      goodbye_done = "Hasta luego."
+      goodbye      = "Hasta luego."
       busy         = "En este momento todos están atendiendo a otros clientes. Para conservar su lugar en la fila y recibir una llamada, oprima 1. Para seguir en la línea, oprima 2."
-      closed       = "Nuestro equipo no está disponible en este momento. Atendemos de lunes a viernes de 8 de la mañana a 8 de la noche, y los sábados de 10 de la mañana a 6 de la tarde, hora del este. Si quiere que le devolvamos la llamada, oprima 1. Si no, oprima 2."
       number       = "Le llamaremos al número desde el que nos llama. Si es correcto, oprima 1. Para usar otro número, oprima 2."
       number_enter = "Marque su número de teléfono de diez dígitos, empezando por el código de área."
       number_again = "Disculpe, ese número no funcionó."
@@ -69,11 +66,12 @@ locals {
         "Si alguien tiene dificultad para respirar o se siente muy mal, cuelgue y llame al 9 1 1 ahora mismo.",
       ]
       hold_offer = "¿Prefiere que le llamemos? Conservará su lugar en la fila. Oprima 1 para recibir una llamada, o siga en la línea."
+      hold_end   = "Gracias por su paciencia. Ya esperó bastante, así que mejor le llamamos nosotros."
       calling    = "Hola, le llamamos de Crunch Co. Esta llamada puede ser grabada. Un momento, le comunico."
     }
   }
 
-  # The supervisor view needs this at the start of every new call. Contact Lens
+  # The supervisor view needs this on every new call. Contact Lens
   # works out which of the two languages is being spoken.
   routing_recording = {
     VoiceBehavior = {
@@ -93,12 +91,12 @@ locals {
   # Which queue a caller lands in and how far forward. Lower numbers are
   # answered first, and Amazon Connect gives everyone else 5.
   routing_priorities = {
-    recall_sick = { topic = "recall", priority = "1", next = "anyone" }
-    recall      = { topic = "recall", priority = "2", next = "anyone" }
-    platinum    = { topic = "vip", priority = "2", next = "anyone" }
-    gold        = { topic = "vip", priority = "3", next = "anyone" }
-    support     = { topic = "support", priority = "5", next = "hours" }
-    orders      = { topic = "orders", priority = "5", next = "hours" }
+    recall_sick = { topic = "recall", priority = "1" }
+    recall      = { topic = "recall", priority = "2" }
+    platinum    = { topic = "vip", priority = "2" }
+    gold        = { topic = "vip", priority = "3" }
+    support     = { topic = "support", priority = "5" }
+    orders      = { topic = "orders", priority = "5" }
   }
 
   routing_menu_choices = {
@@ -116,22 +114,15 @@ locals {
 module "routing_main_json" {
   source = "./modules/flow-json"
 
-  start = "record"
+  start = "log"
   rows = concat(
     [
       concat(
         [
           {
-            id     = "record"
-            type   = "UpdateContactRecordingAndAnalyticsBehavior"
-            params = local.routing_recording
-            next   = "log"
-            errors = { NoMatchingError = "log", ChannelMismatch = "log" }
-          },
-          {
             id     = "log"
             type   = "UpdateFlowLoggingBehavior"
-            params = { FlowLoggingBehavior = "Enabled" }
+            params = { FlowLoggingBehavior = var.routing_flow_logs ? "Enabled" : "Disabled" }
             next   = "defaults"
           },
           {
@@ -207,7 +198,8 @@ module "routing_main_json" {
         ]
       ),
       # Callers we don't recognize are greeted in English, then hear the
-      # Spanish option in a Spanish voice.
+      # recording notice and the language choice in Spanish. The English notice
+      # follows, so they hear it in both languages before recording starts.
       [
         {
           id     = "welcome_voice"
@@ -233,7 +225,7 @@ module "routing_main_json" {
         {
           id     = "ask_language"
           type   = "GetParticipantInput"
-          params = { Text = "Para continuar en español, oprima 2.", InputTimeLimitSeconds = "3", StoreInput = "False" }
+          params = { Text = "Esta llamada puede ser grabada. Para continuar en español, oprima 2.", InputTimeLimitSeconds = "3", StoreInput = "False" }
           next   = "en_voice"
           when   = [{ is = "2", next = "choose_spanish" }]
           errors = { InputTimeLimitExceeded = "en_voice", NoMatchingCondition = "en_voice", NoMatchingError = "en_voice" }
@@ -306,8 +298,17 @@ module "routing_main_json" {
                 id     = "${lang}_notice"
                 type   = "MessageParticipant"
                 params = { Text = local.routing_say[lang].notice }
+                next   = "${lang}_record"
+                errors = { NoMatchingError = "${lang}_record" }
+              },
+              {
+                # After the notice, so nobody is recorded before being told, and
+                # before the assistant, so that its part is analyzed too.
+                id     = "${lang}_record"
+                type   = "UpdateContactRecordingAndAnalyticsBehavior"
+                params = local.routing_recording
                 next   = local.routing_links.assistant_module_id == null ? "${lang}_menu" : "${lang}_assistant"
-                errors = { NoMatchingError = local.routing_links.assistant_module_id == null ? "${lang}_menu" : "${lang}_assistant" }
+                errors = { NoMatchingError = local.routing_links.assistant_module_id == null ? "${lang}_menu" : "${lang}_assistant", ChannelMismatch = local.routing_links.assistant_module_id == null ? "${lang}_menu" : "${lang}_assistant" }
               },
             ],
             [
@@ -438,7 +439,7 @@ module "routing_main_json" {
             enabled = local.routing_links.assistant_module_id != null
             id      = "${lang}_goodbye"
             type    = "MessageParticipant"
-            params  = { Text = local.routing_say[lang].goodbye_done }
+            params  = { Text = local.routing_say[lang].goodbye }
             next    = "hang_up"
             errors  = { NoMatchingError = "hang_up" }
           },
@@ -634,7 +635,7 @@ module "routing_route_json" {
                 id     = "${lang}_queue_${kind}"
                 type   = "UpdateContactTargetQueue"
                 params = { QueueId = aws_connect_queue.routing["${route.topic}${about.queue}"].arn }
-                next   = "${lang}_${route.next}"
+                next   = "${lang}_staffed"
                 errors = { NoMatchingError = "${lang}_problem" }
               },
             ]
@@ -644,13 +645,6 @@ module "routing_route_json" {
         {
           row = [
             {
-              id     = "${lang}_hours"
-              type   = "CheckHoursOfOperation"
-              next   = "${lang}_staffed"
-              when   = [{ is = "True", next = "${lang}_staffed" }, { is = "False", next = "${lang}_closed" }]
-              errors = { NoMatchingError = "${lang}_staffed" }
-            },
-            {
               id     = "${lang}_staffed"
               type   = "CheckMetricData"
               params = { MetricType = "NumberOfAgentsStaffed" }
@@ -659,21 +653,11 @@ module "routing_route_json" {
               errors = { NoMatchingError = "${lang}_line" }
             },
             {
-              # Recall and VIP callers wait however long the line is, but should
-              # not wait for a team that isn't there.
-              id     = "${lang}_anyone"
-              type   = "CheckMetricData"
-              params = { MetricType = "NumberOfAgentsStaffed" }
-              next   = "${lang}_busy"
-              when   = [{ op = "NumberGreaterThan", is = "0", next = "${lang}_transfer" }]
-              errors = { NoMatchingError = "${lang}_transfer" }
-            },
-            {
               id     = "${lang}_line"
               type   = "CheckMetricData"
               params = { MetricType = "NumberOfContactsInQueue" }
               next   = "${lang}_transfer"
-              when   = [{ op = "NumberGreaterOrEqualTo", is = tostring(var.routing_busy_queue_size), next = "${lang}_busy" }]
+              when   = [{ op = "NumberGreaterOrEqualTo", is = "3", next = "${lang}_busy" }]
               errors = { NoMatchingCondition = "${lang}_transfer", NoMatchingError = "${lang}_transfer" }
             },
             {
@@ -683,14 +667,6 @@ module "routing_route_json" {
               next   = "${lang}_transfer"
               when   = [{ is = "1", next = "${lang}_number" }, { is = "2", next = "${lang}_transfer" }]
               errors = { InputTimeLimitExceeded = "${lang}_transfer", NoMatchingCondition = "${lang}_transfer", NoMatchingError = "${lang}_transfer" }
-            },
-            {
-              id     = "${lang}_closed"
-              type   = "GetParticipantInput"
-              params = { Text = local.routing_say[lang].closed, InputTimeLimitSeconds = "5", StoreInput = "False" }
-              next   = "${lang}_goodbye"
-              when   = [{ is = "1", next = "${lang}_number" }, { is = "2", next = "${lang}_goodbye" }]
-              errors = { InputTimeLimitExceeded = "${lang}_goodbye", NoMatchingCondition = "${lang}_goodbye", NoMatchingError = "${lang}_goodbye" }
             },
             {
               id   = "${lang}_transfer"
@@ -703,13 +679,6 @@ module "routing_route_json" {
               id     = "${lang}_problem"
               type   = "MessageParticipant"
               params = { Text = local.routing_say[lang].problem }
-              next   = "hang_up"
-              errors = { NoMatchingError = "hang_up" }
-            },
-            {
-              id     = "${lang}_goodbye"
-              type   = "MessageParticipant"
-              params = { Text = local.routing_say[lang].goodbye }
               next   = "hang_up"
               errors = { NoMatchingError = "hang_up" }
             },
@@ -805,7 +774,7 @@ module "routing_route_json" {
 resource "aws_connect_contact_flow" "routing_route" {
   instance_id = aws_connect_instance.this.id
   name        = "Crunch Route Call"
-  description = "Chooses the queue and priority, checks opening hours, and offers callbacks."
+  description = "Chooses the queue and priority, and offers a callback when the queue is busy."
   type        = "CONTACT_FLOW"
   content     = module.routing_route_json.json
 }
@@ -879,35 +848,56 @@ module "routing_in_queue_json" {
               Messages                  = [for advice in local.routing_say[lang].hold_recall : { SSML = "<speak>${advice}<break time=\"6s\"/></speak>" }]
               InterruptFrequencySeconds = "45"
             }
-            next   = "${lang}_recall_offer"
-            when   = [{ is = "MessagesInterrupted", next = "${lang}_recall_offer" }]
-            errors = { NoMatchingError = "${lang}_recall_offer" }
+            next   = "${lang}_offer"
+            when   = [{ is = "MessagesInterrupted", next = "${lang}_offer" }]
+            errors = { NoMatchingError = "${lang}_offer" }
           },
-        ],
-        # Each offer goes back to its own hold messages.
-        [
-          for kind in ["", "recall_"] : {
-            id     = "${lang}_${kind}offer"
-            type   = "GetParticipantInput"
-            params = { Text = local.routing_say[lang].hold_offer, InputTimeLimitSeconds = "4", StoreInput = "False" }
-            next   = "${lang}_${kind}hold"
-            when   = [{ is = "1", next = "${lang}_callback" }]
-            errors = {
-              InputTimeLimitExceeded = "${lang}_${kind}hold"
-              NoMatchingCondition    = "${lang}_${kind}hold"
-              NoMatchingError        = "${lang}_${kind}hold"
-            }
-          }
         ],
         [
           {
-            # Calls back the number the customer is calling from.
-            id     = "${lang}_callback"
-            type   = "CreateCallbackContact"
-            params = { InitialCallDelaySeconds = "10", MaximumConnectionAttempts = "3", RetryDelaySeconds = "600" }
-            next   = "${lang}_callback_mark"
-            errors = { NoMatchingError = "${lang}_topic" }
+            id     = "${lang}_offer"
+            type   = "GetParticipantInput"
+            params = { Text = local.routing_say[lang].hold_offer, InputTimeLimitSeconds = "4", StoreInput = "False" }
+            next   = "${lang}_waited"
+            when   = [{ is = "1", next = "${lang}_callback" }]
+            errors = { InputTimeLimitExceeded = "${lang}_waited", NoMatchingCondition = "${lang}_waited", NoMatchingError = "${lang}_waited" }
           },
+          {
+            # Each round is about a minute, so this ends the wait after about 15.
+            # It caps what one call can cost.
+            id     = "${lang}_waited"
+            type   = "Loop"
+            params = { LoopCount = "14" }
+            next   = "${lang}_hold_end"
+            when   = [{ is = "ContinueLooping", next = "${lang}_topic" }, { is = "DoneLooping", next = "${lang}_hold_end" }]
+          },
+          {
+            id     = "${lang}_hold_end"
+            type   = "MessageParticipant"
+            params = { Text = local.routing_say[lang].hold_end }
+            next   = "${lang}_callback_end"
+            errors = { NoMatchingError = "${lang}_callback_end" }
+          },
+          {
+            id     = "${lang}_callback_bad"
+            type   = "MessageParticipant"
+            params = { Text = local.routing_say[lang].callback_bad }
+            next   = "hang_up"
+            errors = { NoMatchingError = "hang_up" }
+          },
+        ],
+        # Both call back the number the customer is calling from. If that fails,
+        # someone who asked for it keeps waiting, but the end of the wait is final.
+        [
+          for id, failed in { callback = "waited", callback_end = "callback_bad" } : {
+            id                         = "${lang}_${id}"
+            type                       = "CreateCallbackContact"
+            params                     = { InitialCallDelaySeconds = "10", MaximumConnectionAttempts = "3", RetryDelaySeconds = "600" }
+            next                       = "${lang}_callback_mark"
+            errors                     = { NoMatchingError = "${lang}_${failed}" }
+          }
+        ],
+        [
           {
             # Tells the supervisor view that this caller did not give up.
             id     = "${lang}_callback_mark"
@@ -932,7 +922,7 @@ module "routing_in_queue_json" {
 resource "aws_connect_contact_flow" "routing_in_queue" {
   instance_id = aws_connect_instance.this.id
   name        = "Crunch In Queue"
-  description = "What customers hear while they wait, with a callback offer every 45 seconds."
+  description = "What customers hear while they wait, with a callback offer every 45 seconds and a longest wait."
   type        = "CUSTOMER_QUEUE"
   content     = module.routing_in_queue_json.json
 }
@@ -1001,17 +991,9 @@ resource "aws_connect_contact_flow" "routing_agent_whisper" {
 module "routing_callback_whisper_json" {
   source = "./modules/flow-json"
 
-  start = "record"
+  start = "language"
   rows = concat(
     [[
-      {
-        # A callback is a new contact, so recording has to be turned on again.
-        id     = "record"
-        type   = "UpdateContactRecordingAndAnalyticsBehavior"
-        params = local.routing_recording
-        next   = "language"
-        errors = { NoMatchingError = "language", ChannelMismatch = "language" }
-      },
       {
         id     = "language"
         type   = "Compare"
@@ -1019,6 +1001,15 @@ module "routing_callback_whisper_json" {
         next   = "en_voice"
         when   = [{ is = "es", next = "es_voice" }]
         errors = { NoMatchingCondition = "en_voice" }
+      },
+      {
+        # A callback is a new contact, so recording has to be turned on again,
+        # once the customer has been told.
+        id     = "record"
+        type   = "UpdateContactRecordingAndAnalyticsBehavior"
+        params = local.routing_recording
+        next   = "done"
+        errors = { NoMatchingError = "done", ChannelMismatch = "done" }
       },
       { id = "done", type = "EndFlowExecution" },
     ]],
@@ -1035,8 +1026,8 @@ module "routing_callback_whisper_json" {
           id     = "${lang}_hello"
           type   = "MessageParticipant"
           params = { Text = local.routing_say[lang].calling }
-          next   = "done"
-          errors = { NoMatchingError = "done" }
+          next   = "record"
+          errors = { NoMatchingError = "record" }
         },
       ]
     ]
@@ -1049,4 +1040,25 @@ resource "aws_connect_contact_flow" "routing_callback_whisper" {
   description = "Greets the customer in their language when Crunch Co. calls them."
   type        = "OUTBOUND_WHISPER"
   content     = module.routing_callback_whisper_json.json
+}
+
+# Amazon Connect may already have made this log group. If so, Terraform takes it
+# over instead of failing because the name is in use.
+locals {
+  routing_log_group = "/aws/connect/${var.instance_alias}"
+}
+
+data "aws_cloudwatch_log_groups" "routing" {
+  log_group_name_prefix = local.routing_log_group
+}
+
+import {
+  for_each = toset([for name in data.aws_cloudwatch_log_groups.routing.log_group_names : name if name == local.routing_log_group])
+  to       = aws_cloudwatch_log_group.routing
+  id       = each.value
+}
+
+resource "aws_cloudwatch_log_group" "routing" {
+  name              = local.routing_log_group
+  retention_in_days = 14
 }

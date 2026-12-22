@@ -39,7 +39,6 @@ RULES = {
     "MessageParticipant": (ANY, {"NoMatchingError"}),
     "MessageParticipantIteratively": ({"CUSTOMER_QUEUE"}, {"NoMatchingError"}),
     "GetParticipantInput": (CALL, {"NoMatchingError", "InputTimeLimitExceeded"}),
-    "CheckHoursOfOperation": (CALL, {"NoMatchingError"}),
     "CheckMetricData": (CALL, {"NoMatchingError"}),
     "UpdateContactCallbackNumber": (CALL, {"InvalidCallbackNumber", "CallbackNumberNotDialable"}),
     "CreateCallbackContact": (CALL | {"OUTBOUND_WHISPER"}, {"NoMatchingError"}),
@@ -163,9 +162,8 @@ def lint(name, flow):
         if not errors <= found:
             problems.append(f"{key}: missing error branch {sorted(errors - found)}")
         operands = {c["Condition"]["Operands"][0] for c in moves.get("Conditions", [])}
-        needed = {"Loop": {"ContinueLooping", "DoneLooping"}, "CheckHoursOfOperation": {"True", "False"}}
-        if kind in needed and operands != needed[kind]:
-            problems.append(f"{key}: needs exactly the conditions {sorted(needed[kind])}")
+        if kind == "Loop" and operands != {"ContinueLooping", "DoneLooping"}:
+            problems.append(f"{key}: needs both loop conditions")
     return [f"{name}: {p}" for p in problems]
 
 
@@ -181,12 +179,12 @@ def targets(action):
 class Call:
     """One simulated caller. `keys` maps an action ID to the keys pressed there."""
 
-    def __init__(self, flows, queues, keys=None, open_=True, staffed=1, waiting=0, customer=None, assistant=None, fail=(), full=False):
+    def __init__(self, flows, queues, keys=None, staffed=1, waiting=0, customer=None, assistant=None, fail=(), full=False):
         self.flows = {f["arn"]: f for f in flows.values()}
         self.names = {f["arn"]: n for n, f in flows.items()}
         self.queue_names = queues
         self.keys = {k: list(v) for k, v in (keys or {}).items()}
-        self.open, self.staffed, self.waiting, self.full = open_, staffed, waiting, full
+        self.staffed, self.waiting, self.full = staffed, waiting, full
         self.customer, self.assistant, self.fail = customer, assistant, set(fail)
         self.attributes, self.external, self.hooks, self.loops = {}, {}, {}, {}
         self.said, self.path, self.voice = [], [], None
@@ -276,8 +274,6 @@ class Call:
             if params["StoreInput"] == "True":
                 return None if len(digits) == 10 else ("error", "InvalidPhoneNumber")
             return ("result", digits)
-        elif kind == "CheckHoursOfOperation":
-            return ("result", str(self.open))
         elif kind == "CheckMetricData":
             return ("result", str(self.staffed if "Staffed" in params["MetricType"] else self.waiting))
         elif kind == "UpdateContactRoutingBehavior":
@@ -314,11 +310,10 @@ def scenarios(flows, queues, linked):
     yield "keypad: recall, sick", dict(keys={"en_menu": "4", "en_sick": "1"}), ("queued", "Recall", "1", "en")
     yield "keypad: recall, not sick", dict(keys={"en_menu": "4", "en_sick": "2"}), ("queued", "Recall", "2", "en")
     yield "keypad: recall, no answer about being sick", dict(keys={"en_menu": "4"}), ("queued", "Recall", "1", "en")
-    yield "keypad: recall at night with nobody staffed", dict(keys={"es_menu": "4", "ask_language": "2"}, open_=False, staffed=0), ("queued", "Recall ES", "1", "es")
+    yield "keypad: recall with nobody staffed keeps waiting", dict(keys={"es_menu": "4", "ask_language": "2"}, staffed=0), ("queued", "Recall ES", "1", "es")
     yield "keypad: silence goes to support", dict(), ("queued", "Support", "5", "en")
     yield "keypad: wrong keys go to support", dict(keys={"en_menu": "999"}), ("queued", "Support", "5", "en")
     yield "keypad: recall with nobody staffed, takes the callback", dict(keys={"en_menu": "4", "en_sick": "1", "en_busy": "1"}, staffed=0), ("callback", "Recall", "1", "en")
-    yield "keypad: a long recall line gets no callback offer", dict(keys={"en_menu": "4", "en_sick": "2", "en_busy": "1"}, waiting=9), ("queued", "Recall", "2", "en")
     yield "busy: waits", dict(keys={"en_menu": "2", "en_busy": "2"}, waiting=3), ("queued", "Orders", "5", "en")
     yield "busy: one below the limit is not busy", dict(keys={"en_menu": "2", "en_busy": "1"}, waiting=2), ("queued", "Orders", "5", "en")
     yield "busy: callback", dict(keys={"en_menu": "2", "en_busy": "1", "en_number": "1"}, waiting=3), ("callback", "Orders", "5", "en")
@@ -328,13 +323,11 @@ def scenarios(flows, queues, linked):
     yield "busy: never enters a good number", dict(
         keys={"en_menu": "3", "en_busy": "1", "en_number": "2", "en_number_enter": ["1", "1", "1", "1"]}, staffed=0
     ), ("hung up", "Support", "5", "en")
-    yield "closed: callback", dict(keys={"en_menu": "1", "en_closed": "1"}, open_=False), ("callback", "Orders", "5", "en")
-    yield "closed: no thanks", dict(keys={"en_menu": "1", "en_closed": "2"}, open_=False), ("hung up", "Orders", "5", "en")
     yield "queue full: callback", dict(keys={"en_menu": "1"}, full=True), ("callback", "Orders", "5", "en")
     if not linked:
         return
     yield "assistant: answered the question", dict(customer=maya, assistant={"assistantOutcome": "resolved", "intent": "order_status"}), ("hung up", None, None, "en")
-    yield "assistant: platinum customer", dict(customer=maya, assistant=heard(intent="new_order"), open_=False), ("queued", "VIP", "2", "en")
+    yield "assistant: platinum customer", dict(customer=maya, assistant=heard(intent="new_order")), ("queued", "VIP", "2", "en")
     yield "assistant: gold customer in Spanish", dict(customer=dict(luis, vipTier="gold"), assistant=heard(intent="support")), ("queued", "VIP ES", "3", "es")
     yield "assistant: VIP with nobody staffed takes the callback", dict(customer=maya, assistant=heard(intent="support"), staffed=0, keys={"en_busy": "1"}), ("callback", "VIP", "2", "en")
     yield "assistant: sick caller beats VIP", dict(customer=maya, assistant=heard(intent="recall", urgency="high", illness="yes")), ("queued", "Recall", "1", "en")
@@ -385,7 +378,8 @@ def main():
 
         # A caller on hold ignores the first callback offer and takes the second.
         for lang, start in {"en": {}, "es": {"ask_language": "2"}}.items():
-            for choice, offer in {"3": f"{lang}_offer", "4": f"{lang}_recall_offer"}.items():
+            for choice in "34":
+                offer = f"{lang}_offer"
                 call = Call(flows, queues, keys={**start, f"{lang}_menu": choice, offer: [None, "1"]})
                 waiting, call.result, call.said = call.result, None, []
                 call.follow(flows["Crunch In Queue"])
@@ -397,6 +391,29 @@ def main():
                 good = good and not (recall and re.search("chips|papas", text))
                 failures += not good
                 print(f"  {'ok  ' if good else 'FAIL'} on hold ({lang}, {'recall' if recall else 'support'}): right messages, takes the second offer")
+
+        # A caller who never answers is called back, and a failed callback ends the call.
+        for title, fail, result in [("becomes a callback", (), "callback"), ("ends even if that fails", ("en_callback_end",), "hung up")]:
+            call = Call(flows, queues, keys={"en_menu": "3"}, fail=fail)
+            call.result, call.path = None, []
+            call.follow(flows["Crunch In Queue"])
+            good = call.result == result and call.path.count("en_hold") == 15
+            failures += not good
+            print(f"  {'ok  ' if good else 'FAIL'} on hold: the longest wait {title}")
+
+        # Nobody is recorded before hearing that the call may be recorded.
+        for name in ["Crunch Main Inbound", "Crunch Callback Whisper"]:
+            call = Call(flows, queues)
+            call.path, call.said = [], []
+            call.follow(flows[name])
+            record = next(i for i, key in enumerate(call.path) if key.endswith("record"))
+            before = call.path[:record]
+            good = any(key.endswith(("_notice", "_hello")) for key in before) and not any(key.endswith(("_assistant", "_menu")) for key in before)
+            if name == "Crunch Main Inbound":
+                told = " ".join(text for _, text in call.said)
+                good = good and "may be recorded" in told and "puede ser grabada" in told
+            failures += not good
+            print(f"  {'ok  ' if good else 'FAIL'} {name}: recording starts after the notice")
 
         # What the agent hears first.
         for illness, words in {"yes": "Possible illness", "unsure": "Possible illness", "no": "Recall call", "none": "Recall call"}.items():

@@ -1,18 +1,19 @@
-variable "routing_busy_queue_size" {
-  description = "How many contacts must be waiting in a queue before new callers are offered a callback up front."
-  type        = number
-  default     = 3
-
-  validation {
-    condition     = var.routing_busy_queue_size >= 1 && floor(var.routing_busy_queue_size) == var.routing_busy_queue_size
-    error_message = "Use a whole number of 1 or more."
-  }
+variable "routing_phone_number" {
+  description = "Whether to claim a US phone number. This starts a daily charge. Calls and callbacks need a number."
+  type        = bool
+  default     = false
 }
 
-variable "routing_caller_id_number_id" {
-  description = "ID of a phone number claimed in the instance, shown to customers on callbacks. Callbacks cannot be dialed without a claimed number."
-  type        = string
-  default     = null
+variable "routing_phone_number_linked" {
+  description = "Whether the claimed number reaches the main flow. Set to false between demos, so that nobody can run up call charges."
+  type        = bool
+  default     = true
+}
+
+variable "routing_flow_logs" {
+  description = "Whether to log each step of a call, for troubleshooting. The logs hold what the flows look up and save, such as names and phone numbers."
+  type        = bool
+  default     = false
 }
 
 variable "routing_hold_music" {
