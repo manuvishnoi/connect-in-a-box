@@ -80,12 +80,13 @@ variable "security_profiles" {
       base_profile = "CallCenterManager"
       # Lets supervisors see step-by-step guides, such as the Crunch Co. screen.
       permissions = ["CustomViews.Access"]
-      # These actions are hard to undo, so they are left to admins.
+      # Left to admins: turning users off, and actions that are hard to undo.
       excluded_permissions = [
         "ContactFlowModules.Delete",
         "ContactFlows.Delete",
         "DeleteCallRecordings",
         "PhoneNumbers.Release",
+        "Users.EnableAndDisable",
       ]
     }
     "Team Agent" = {
@@ -93,6 +94,9 @@ variable "security_profiles" {
       base_profile = "Agent"
       # Lets agents see step-by-step guides, such as the Crunch Co. screen.
       permissions = ["CustomViews.Access"]
+      # A stolen agent password should not be able to place calls. Check on a
+      # live call that agents can still take queued callbacks without this.
+      excluded_permissions = ["OutboundCallAccess"]
     }
   }
 
