@@ -46,12 +46,13 @@ locals {
           setPeriodToTimeRange = true
           metrics = [
             for tile in [
-              { metric = "SafetyReports", label = "Illness reports", color = "#b3261e" },
+              { metric = "SafetyReports", label = "May be sick", color = "#b3261e" },
               { metric = "UpsetCallers", label = "Upset callers", color = "#b35c00" },
               { metric = "ManagerRequests", label = "Asked for a manager", color = "#b35c00" },
               { metric = "Recovered", label = "Calmed down", color = "#1d6b36" },
               { metric = "Abandoned", label = "Hung up waiting", color = "#5b6b7f" },
               { metric = "SelfServed", label = "Handled by the assistant", color = "#2374ab" },
+              { metric = "LeftEarly", label = "Left before a queue", color = "#5b6b7f" },
               ] : [{
                 expression = "SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"${tile.metric}\"', 'Sum', 60))"
                 id         = lower(tile.metric)
@@ -159,7 +160,7 @@ resource "aws_cloudwatch_metric_alarm" "recall_surge" {
 
 resource "aws_cloudwatch_metric_alarm" "safety_report" {
   alarm_name          = "crunch-safety-report"
-  alarm_description   = "A caller may have reported an illness in the last 5 minutes."
+  alarm_description   = "A caller may have said someone is sick in the last 5 minutes."
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   threshold           = 1
@@ -170,7 +171,7 @@ resource "aws_cloudwatch_metric_alarm" "safety_report" {
   metric_query {
     id          = "total"
     expression  = "SUM(METRICS())"
-    label       = "Illness reports"
+    label       = "May be sick"
     return_data = true
   }
 

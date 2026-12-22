@@ -123,7 +123,8 @@ class ContactEvents(Harness):
         for attributes, events, expected in [
             ({}, [event("QUEUED", 10, **self.queue), event("DISCONNECTED", 60, **self.queue)], "Abandoned"),
             ({"callbackRequested": "true"}, [event("QUEUED", 10, **self.queue), event("DISCONNECTED", 60, **self.queue)], "CallbackBooked"),
-            ({}, [event("INITIATED", 0), event("DISCONNECTED", 60)], "SelfServed"),
+            ({"assistantOutcome": "resolved"}, [event("INITIATED", 0), event("DISCONNECTED", 60)], "SelfServed"),
+            ({"assistantOutcome": "none"}, [event("INITIATED", 0), event("DISCONNECTED", 60)], "LeftEarly"),
         ]:
             with self.subTest(expected):
                 self.setUp()
@@ -158,6 +159,13 @@ class Alerts(Harness):
         self.assertIn("https://example/c1", message)
         self.assertEqual(self.store.get("c1")["urgency"], "high")
         self.assertEqual(self.connect.updates, [("c1", {"sentiment": "negative"})])
+
+    def test_illness_told_to_the_assistant_alerts_and_counts_once(self):
+        self.connect.found["c1"]["urgency"] = "high"
+        answered = event("CONNECTED_TO_AGENT", 40, **self.queue, **self.agent)
+        self.run_events(event("QUEUED", 10, **self.queue), answered, rule("SAFETY_REPORT", 50))
+        self.assertEqual([subject for subject, *_ in self.sent], ["Someone may be sick: Diego Marin", "Possible illness reported: Diego Marin"])
+        self.assertEqual(self.metric_names().count("SafetyReports"), 1)
 
     def test_calmer_only_counts_after_upset(self):
         self.run_events(rule("CALLER_CALMER", 10))
@@ -203,7 +211,7 @@ class Story(unittest.TestCase):
 
     def test_expected_outcomes_match_what_the_code_counts(self):
         totals = play.rehearse(self.story)["totals"]
-        for outcome in ("Handled", "SelfServed", "Abandoned", "CallbackBooked"):
+        for outcome in ("Handled", "SelfServed", "LeftEarly", "Abandoned", "CallbackBooked"):
             self.assertEqual(totals[outcome], sum(c["outcome"] == outcome for c in self.story["calls"]), outcome)
 
     def test_agents_take_one_call_at_a_time(self):
@@ -237,7 +245,7 @@ class Story(unittest.TestCase):
 
     def test_every_rule_action_is_understood(self):
         rules = (ROOT / "insights_rules.tf").read_text(encoding="utf-8")
-        self.assertEqual(set(re.findall(r'action\s+= "(\w+)"', rules)), set(insights.ALERTS))
+        self.assertEqual(set(re.findall(r'action\s+= "(\w+)"', rules)), set(insights.ALERTS) - {insights.TOLD_ASSISTANT})
 
     def test_presenter_script_is_current(self):
         target = ROOT / "docs" / "crunch-demo-script.md"

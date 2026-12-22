@@ -38,9 +38,10 @@ def load_story():
         call["language"] = "es" if call.get("queue", "").endswith(" ES") else "en"
         call["vipTier"] = "none"
         call["intent"] = "recall" if call.get("queue", "").startswith("Recall") else "order_status"
-        call["urgency"] = "normal"
         if call["id"] in callbacks:
             call["callback"] = True
+        if call["urgency"] == "high":
+            call["assistantSummary"] = "Has a recalled batch (high severity). No one is sick."
         story["calls"].append(call)
     return story
 
@@ -50,7 +51,9 @@ def build_events(story, to_time):
     timeline = []
     for call in story["calls"]:
         contact_id = str(uuid.uuid4())
-        attributes = {key: call[key] for key in ("customerId", "vipTier", "language", "intent", "urgency") if key in call}
+        copied = ("customerId", "vipTier", "language", "intent", "urgency", "assistantSummary")
+        attributes = {key: call[key] for key in copied if key in call}
+        attributes["assistantOutcome"] = {"SelfServed": "resolved", "LeftEarly": "none"}.get(call["outcome"], "transfer")
         if "name" in call:
             attributes["customerName"] = call["name"]
         if call["outcome"] == "CallbackBooked":
@@ -259,26 +262,40 @@ def script(story, path):
     out += [
         "",
         f"By the end: {len(story['calls'])} calls, {totals['Handled']} handled by agents, {totals['SelfServed']} by the assistant alone, "
+        f"{totals['LeftEarly']} caller who left before reaching a queue, "
         f"{totals['Abandoned']} callers who hung up waiting, {totals['CallbackBooked']} callback booked, "
         f"{totals['UpsetCallers']} upset callers of whom {totals['Recovered']} calmed down. "
         f"The longest wait before an agent answered was {clock(max(waits))}.",
         "",
         "## The calls, word for word",
         "",
-        "To act one out on a real phone, read the caller's lines. The words in the alert calls match the Contact Lens rules, so the alerts should fire. "
-        "Upset and calmer alerts depend on how Contact Lens scores the last minute, so sound like you mean it and allow up to a minute. "
-        "Your own number isn't in the demo's customer list, so the assistant won't greet you by name.",
+        "The assistant's lines are what it really says, checked by a test. To act a call out on a real phone, read the caller's lines and have someone signed in as the agent read theirs. "
+        "The assistant leads the first part, so wait for each question before you answer. The exact order dates depend on the day.",
+        "",
+        "To be greeted as one of these customers, add your own phone number to `terraform.tfvars` with the customer's ID, such as `C1002` for Diego, and run `terraform apply`:",
+        "",
+        "```hcl",
+        'crunch_demo_callers = { "+1XXXXXXXXXX" = "C1002" }',
+        "```",
+        "",
+        "Without that, the assistant treats you as a new caller, offers Spanish by keypad, and doesn't know your orders.",
+        "",
+        "\"Someone may be sick\" fires as soon as the caller joins the line. The other alerts come from Contact Lens, which listens once an agent answers. Their words match its rules. "
+        "Upset and calmer alerts depend on how Contact Lens scores the last minute, so sound like you mean it and allow up to a minute.",
     ]
     for call in story["calls"]:
         if "lines" not in call:
             continue
         details = ["Spanish" if call["language"] == "es" else "English"]
+        details.append(call["customerId"])
         if call["vipTier"] != "none":
             details.append(f"{call['vipTier']} VIP")
         details.append(call["intent"].replace("_", " "))
         out += ["", f"### {call['name']} ({', '.join(details)})", "", call["summary"], ""]
         entries = [(at, f"**{who}:** {text}") for at, who, text in call["lines"]]
         entries += [(at, f"*Alert: {insights.ALERTS[action]['title']}.*") for at, action in call.get("alerts", [])]
+        if "queued" in call and insights.may_be_sick(call):
+            entries.append((call["queued"], f"*Alert: {insights.ALERTS[insights.TOLD_ASSISTANT]['title']}.*"))
         out += [f"- {clock(at)} {text}" for at, text in sorted(entries, key=lambda entry: entry[0])]
     out += [
         "",
