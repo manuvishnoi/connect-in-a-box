@@ -352,7 +352,6 @@ def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):
 # When something breaks
 
 
-@pytest.mark.xfail(strict=True, reason="routing: Crunch Route Call does not pass orderId and batchId to crunch-create-case")
 def test_known_batch_stays_urgent_if_the_assistant_cannot_open_the_case(call, cases, functions):  # noqa: F811
     real = functions["case"]
 

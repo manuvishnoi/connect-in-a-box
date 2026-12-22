@@ -49,6 +49,7 @@ To put a user on a team, set `routing_profile = "Crunch Demo Agent"` (or another
 | `assistantOutcome` | Assistant | `none`, `resolved`, `transfer` |
 | `assistantSummary` | Assistant | One line for the agent |
 | `caseId` | Assistant or routing flow | `none` until a case is opened |
+| `orderId`, `batchId` | Assistant | `none` until known. Passed on when the routing flow opens the case |
 | `sentiment` | Supervisor view | The main flow only sets the starting value, `neutral` |
 | `callbackRequested` | Routing and hold flows | `true` once a callback is booked, otherwise not set |
 

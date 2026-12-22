@@ -136,6 +136,8 @@ module "routing_main_json" {
                 urgency          = "normal"
                 sentiment        = "neutral"
                 caseId           = "none"
+                orderId          = "none"
+                batchId          = "none"
                 assistantOutcome = "none"
                 assistantSummary = "Used the keypad menu."
               }
@@ -533,6 +535,9 @@ module "routing_route_json" {
                     urgency  = "$.Attributes.urgency"
                     language = "$.Attributes.language"
                     summary  = "$.Attributes.assistantSummary"
+                    # A high severity batch makes the case, and so the call, urgent.
+                    orderId = "$.Attributes.orderId"
+                    batchId = "$.Attributes.batchId"
                   }
                 }
                 next   = "${lang}_say_case"
