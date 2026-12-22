@@ -96,7 +96,7 @@ A security profile decides what a user can see and do. Each default profile copi
 | Profile | Copies |
 | --- | --- |
 | `Team Admin` | `Admin` |
-| `Team Supervisor` | `CallCenterManager`, without managing users or security profiles, releasing phone numbers, or deleting flows, flow modules, or call recordings |
+| `Team Supervisor` | `CallCenterManager`, without disabling users, releasing phone numbers, or deleting flows, flow modules, or call recordings |
 | `Team Agent` | `Agent`, without making outbound calls |
 
 The names differ from the built-in ones because Amazon Connect already uses `Admin` and `Agent`.
