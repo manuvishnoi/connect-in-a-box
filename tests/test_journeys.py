@@ -336,17 +336,53 @@ def test_dashboard_counts_booked_callbacks(call):
     assert c.result == "callback" and watch(c)[2] == {"CallbackBooked"}
 
 
-@pytest.mark.xfail(strict=True, reason="insights: only Contact Lens raises illness alerts, and it does not hear the assistant")
 def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
     c = call(phone=DIEGO, talk=[turn("RecallReport", "mi hija tuvo una reacción alérgica", Symptoms="yes")])
     row, alerts, metrics = watch(c)
     assert row.get("safety") and alerts and "SafetyReports" in metrics
 
 
-@pytest.mark.xfail(strict=True, reason="insights: every call that ends without a queue counts as handled by the assistant")
+def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(call):
+    c = call(phone=MAYA, talk=[turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no")])
+    row, alerts, metrics = watch(c)
+    assert row["urgency"] == "high" and not row.get("safety") and not alerts and "SafetyReports" not in metrics
+
+
 def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):
     c = call(phone=TOM, open_=False, talk=[turn("Support", "help")])
     assert c.result == "hung up" and "SelfServed" not in watch(c)[2]
+
+
+# What the caller says to the assistant in each scripted call of the demo story.
+STORY = {
+    "aiko": [turn("OrderStatus"), turn("Goodbye")],
+    "lucia": [turn("OrderStatus"), turn("Goodbye")],
+    "maya": [turn("OrderStatus"), turn("RecallReport", Symptoms="no")],
+    "diego": [turn("RecallReport"), turn("RecallReport", Symptoms="yes")],
+    "priya": [turn("OrderStatus"), turn("SpeakToAgent")],
+    "sam": [turn("RecallReport"), turn("RecallReport", Symptoms="no"), turn("RecallReport", Symptoms="no", BatchCode="4423"), turn("SpeakToAgent")],
+    "nora": [turn("RecallReport"), turn("RecallReport", Symptoms="no"), turn("RecallReport", Symptoms="no", BatchCode="4501"), turn("Goodbye")],
+}
+
+
+@pytest.mark.parametrize("scripted", [c for c in play.load_story()["calls"] if "lines" in c], ids=lambda c: c["id"])
+def test_demo_story_matches_the_real_assistant(call, functions, scripted):  # noqa: F811
+    phone = next(c["phone"] for c in load("customers") if c["customerId"] == scripted["customerId"])
+    c = call(phone=phone, talk=STORY[scripted["id"]])
+    assert (c.queue or "") == scripted.get("queue", "")
+    for key in ("intent", "urgency", "vipTier", "language"):
+        assert c.attributes[key] == scripted[key], key
+    if "assistantSummary" in scripted:
+        assert c.attributes["assistantSummary"] == scripted["assistantSummary"]
+    assert (c.attributes["assistantOutcome"] == "resolved") == (scripted["outcome"] == "SelfServed")
+
+    # Lex itself asks the follow-up questions, so those come from the bot's files.
+    prompts = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "assistant" / "locales").glob("*.yaml"))
+    real = re.sub(r"(?<=\d) (?=\d)", "", heard(c)) + prompts
+    for _, who, line in scripted["lines"]:
+        if who == "Assistant":  # [Brackets] stand for words that change from call to call.
+            pattern = ".+?".join(re.escape(part) for part in re.split(r"\[.*?\]", line))
+            assert re.search(pattern, real), line
 
 
 # When something breaks

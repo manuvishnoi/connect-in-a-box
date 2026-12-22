@@ -30,9 +30,19 @@ EVENT_STAGE = {
     "DISCONNECTED": "ended",
 }
 
+# Contact Lens only hears the conversation with an agent. This alert covers what
+# the caller told the assistant or the keypad menu before that.
+TOLD_ASSISTANT = "TOLD_ASSISTANT"
+
 # Contact Lens rule action name -> what it means. "level" decides whether the
 # supervisor is alerted, "mood" is what the dashboard shows from then on.
 ALERTS = {
+    TOLD_ASSISTANT: {
+        "level": "critical",
+        "metric": "SafetyReports",
+        "title": "Someone may be sick",
+        "advice": "Make sure this call is answered next, and join it.",
+    },
     "SAFETY_REPORT": {
         "level": "critical",
         "mood": "upset",
@@ -76,7 +86,7 @@ ALERTS = {
     },
 }
 
-ATTRIBUTES = ("customerId", "customerName", "vipTier", "language", "intent", "urgency")
+ATTRIBUTES = ("customerId", "customerName", "vipTier", "language", "intent", "urgency", "assistantSummary")
 
 
 def parse_time(value):
@@ -85,6 +95,20 @@ def parse_time(value):
 
 def epoch(value):
     return int(parse_time(value).timestamp())
+
+
+def may_be_sick(attributes):
+    """Whether an urgent recall call could involve someone who is ill.
+
+    A caller with a dangerous batch is urgent too, but the assistant then notes
+    that no one is sick. Anything else, including no note at all, counts as
+    possibly sick, so a change in wording causes extra alerts, not missed ones.
+    """
+    return (
+        attributes.get("intent") == "recall"
+        and attributes.get("urgency") == "high"
+        and "No one is sick" not in attributes.get("assistantSummary", "")
+    )
 
 
 def last_part(arn):
@@ -265,7 +289,7 @@ class Insights:
         return None
 
     def caller_fields(self, attributes):
-        return {key: attributes[key] for key in ATTRIBUTES if attributes.get(key)}
+        return {key: attributes[key] for key in ATTRIBUTES if attributes.get(key, "none") != "none"}
 
     def contact_event(self, event, detail, directory, simulated):
         stage = EVENT_STAGE.get(detail["eventType"])
@@ -320,7 +344,17 @@ class Insights:
             metrics[self.outcome(old, detail, attributes)] = 1
         if metrics:
             self.emit(metric_line(when, queue, metrics))
+        # Checked again when an agent answers, in case the first look failed.
+        if stage in ("queued", "answered") and may_be_sick(attributes):
+            self.told_assistant(contact_id, when, {**old, **fields})
         return stage
+
+    def told_assistant(self, contact_id, when, row):
+        alert = ALERTS[TOLD_ASSISTANT]
+        marks = {"safety": True, "lastAlert": alert["title"], "lastAlertLevel": alert["level"], "lastAlertAt": when}
+        if self.store.add_alert(contact_id, TOLD_ASSISTANT, marks) is not None:
+            self.emit(metric_line(when, row.get("queue", "Assistant"), {alert["metric"]: 1}))
+            self.publish(*self.message(contact_id, alert, row))
 
     @staticmethod
     def outcome(old, detail, attributes):
@@ -330,7 +364,9 @@ class Insights:
             return "CallbackBooked"
         if detail.get("queueInfo") or old.get("stage") == "queued":
             return "Abandoned"
-        return "SelfServed"
+        # The assistant says so when the caller needs nothing more. Everyone
+        # else hung up partway, or called while the line was closed.
+        return "SelfServed" if attributes.get("assistantOutcome") == "resolved" else "LeftEarly"
 
     def rule_match(self, event, detail, directory, simulated):
         action = detail["actionName"]
@@ -373,7 +409,9 @@ class Insights:
             return None
 
         row = {**old, **fields}
-        self.emit(metric_line(when, row.get("queue", "Assistant"), {alert["metric"]: 1}))
+        # A caller who told the assistant first is already counted.
+        if not (action == "SAFETY_REPORT" and old.get("safety")):
+            self.emit(metric_line(when, row.get("queue", "Assistant"), {alert["metric"]: 1}))
         if alert["mood"] != old.get("mood"):
             sentiment = "negative" if alert["mood"] == "upset" else "positive"
             optional("sentiment", lambda: directory.set_sentiment(contact_id, initial_id, sentiment), None)
@@ -393,9 +431,10 @@ class Insights:
             f"Queue: {row.get('queueName', 'not queued')}",
             f"Agent: {row.get('agent', 'not answered yet')}",
             f"Reason for calling: {row.get('intent', 'unknown').replace('_', ' ')}",
-            "",
-            f"What to do: {alert['advice']}",
         ]
+        if row.get("assistantSummary"):
+            lines.append(f"Noted by the assistant: {row['assistantSummary']}")
+        lines += ["", f"What to do: {alert['advice']}"]
         if row.get("simulated"):
             lines.append("This is a simulated call.")
         elif self.contact_url(contact_id):
