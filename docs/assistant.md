@@ -57,4 +57,4 @@ uv run --python 3.14 --with pytest --with 'moto[dynamodb]' --with boto3 pytest t
 terraform test
 ```
 
-`terraform test` uses a mocked AWS. Any other test file here needs the `aws_cloudformation_stack` mock from `tests/assistant.tftest.hcl`.
+`terraform test` uses a mocked AWS. Every test file builds the whole configuration, so new resources that need a stand-in go in `tests/mocks/aws.tfmock.hcl`.

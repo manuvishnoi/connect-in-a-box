@@ -66,6 +66,7 @@ def render(linked):
                 shutil.copytree(path, work / path.name)
         (work / "tests").mkdir()
         shutil.copy(ROOT / "tests" / "routing.tftest.hcl", work / "tests")
+        shutil.copytree(ROOT / "tests" / "mocks", work / "tests" / "mocks")
         if linked:
             text = (work / LINK_FILE).read_text()
             text = re.sub(r"(\w+)(\s*)= null\b", r'\1\2= "stub:\1"', text)

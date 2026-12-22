@@ -1,0 +1,136 @@
+{
+  "title": "The Blazin' Chili Lime recall",
+  "note": "Every caller, agent and event here is made up. Times are seconds from the start of the story. Customers C1001 to C1008 match data/crunch-customer/customers.json.",
+  "ends": 860,
+  "moments": [
+    {"at": 0, "who": "Crunch Co.", "text": "An ordinary Tuesday. The assistant is answering order questions by itself."},
+    {"at": 150, "who": "Crunch Co.", "mark": "Recall posted", "text": "Crunch Co. recalls Blazin' Chili Lime. Lots 4417 and 4418 contain undeclared peanuts. Do not eat them."},
+    {"at": 250, "who": "Dashboard", "text": "Seven recall calls joined the line in under a minute. The recall surge alarm turns red shortly after."},
+    {"at": 320, "who": "Supervisor", "text": "The supervisor sees the illness alert and joins Diego's call to back up Mateo."},
+    {"at": 360, "who": "Supervisor", "mark": "Two agents moved", "text": "The supervisor moves Jordan and Lee from Orders and Support to Recall."},
+    {"at": 440, "who": "Assistant", "text": "A caller takes the offer of a callback and keeps their place in line."},
+    {"at": 620, "who": "Dashboard", "text": "Sam's call ended badly, so it lands on the follow-up list."},
+    {"at": 690, "who": "Dashboard", "mark": "Recall line clear", "text": "Nobody is waiting on the recall line."},
+    {"at": 820, "who": "Crunch Co.", "text": "Back to normal. The assistant is handling most calls again."}
+  ],
+  "calls": [
+    {
+      "id": "aiko", "name": "Aiko Tanaka", "customerId": "C1006", "language": "en", "vipTier": "none", "intent": "order_status", "urgency": "normal",
+      "start": 10, "end": 55, "outcome": "SelfServed",
+      "summary": "The assistant answers an order question with no agent involved.",
+      "lines": [
+        [18, "Assistant", "Hi Aiko, thanks for calling Crunch Co. How can I help?"],
+        [26, "Aiko", "Where's my Maple Pecan order?"],
+        [34, "Assistant", "Order 20409 has shipped with QuickCrate. It should reach you tomorrow."],
+        [46, "Aiko", "Perfect, thank you."]
+      ]
+    },
+    {
+      "id": "tom", "name": "Tom Whitlock", "customerId": "C1005", "language": "en", "vipTier": "none", "intent": "new_order", "urgency": "normal",
+      "start": 30, "queue": "Orders", "queued": 70, "answered": 82, "agent": "Jordan", "end": 240, "outcome": "Handled"
+    },
+    {
+      "id": "lucia", "name": "Lucía Benítez", "customerId": "C1004", "language": "es", "vipTier": "platinum", "intent": "order_status", "urgency": "normal",
+      "start": 60, "end": 110, "outcome": "SelfServed",
+      "summary": "The same thing in Spanish, without choosing a language from a menu.",
+      "lines": [
+        [68, "Assistant", "Hola Lucía, gracias por llamar a Crunch Co. ¿En qué le puedo ayudar?"],
+        [78, "Lucía", "¿Ya viene mi pedido?"],
+        [86, "Assistant", "Sí, su pedido 20419 está en camino y llega hoy."],
+        [100, "Lucía", "Qué bueno, gracias."]
+      ]
+    },
+    {
+      "id": "maya", "name": "Maya Okafor", "customerId": "C1001", "language": "en", "vipTier": "platinum", "intent": "recall", "urgency": "normal",
+      "start": 175, "queue": "VIP", "queued": 215, "answered": 228, "agent": "Renee", "end": 450, "outcome": "Handled",
+      "summary": "A platinum customer has cases of the recalled chips at an event. She jumps the line, gets angry, and is won back.",
+      "lines": [
+        [184, "Maya", "I just saw the recall. I have cases of these chips."],
+        [196, "Assistant", "I'm sorry, Maya. Two of your orders are from a recalled lot. I'll get you to a person right away."],
+        [232, "Renee", "Hi Maya, this is Renee. I can see both orders here."],
+        [246, "Maya", "I served these to two hundred people at a conference. This is completely unacceptable."],
+        [262, "Maya", "I'm furious. Nobody called me. I found out from the news."],
+        [288, "Maya", "I want to speak to a manager."],
+        [306, "Renee", "You're right, we should have called you first. My supervisor can see this call, and I'm fixing it now."],
+        [340, "Renee", "Both orders are refunded in full, and I'm sending you a notice you can forward to your guests today."],
+        [380, "Maya", "Okay. That notice is exactly what I need."],
+        [398, "Maya", "Thank you, Renee. You've been really great about this."]
+      ],
+      "alerts": [[265, "UPSET_CALLER"], [290, "WANTS_MANAGER"], [402, "CALLER_CALMER"], [485, "TURNED_AROUND"]]
+    },
+    {
+      "id": "diego", "name": "Diego Marín", "customerId": "C1002", "language": "es", "vipTier": "none", "intent": "recall", "urgency": "high",
+      "start": 200, "queue": "Recall ES", "queued": 235, "answered": 262, "agent": "Mateo", "end": 490, "outcome": "Handled",
+      "summary": "A Spanish-speaking caller reports an allergic reaction. This is the call that matters most, and the alert has to be instant.",
+      "lines": [
+        [208, "Diego", "Llamo por las papas de chile y limón, las del retiro."],
+        [220, "Assistant", "Entiendo. Le comunico con una persona ahora mismo."],
+        [266, "Mateo", "Hola Diego, soy Mateo. ¿Están todos bien?"],
+        [280, "Diego", "No. Mi hija tuvo una reacción alérgica después de comerlas."],
+        [294, "Mateo", "¿Tiene dificultad para respirar? Si es así, cuelgue y llame al 911 ya."],
+        [308, "Diego", "Ya respira bien. Estamos con el doctor. Pero estoy muy enojado, la bolsa no dice nada de cacahuate."],
+        [336, "Mateo", "Tiene toda la razón, y lo siento mucho. Abrí un caso urgente y mi supervisora está en la llamada."],
+        [380, "Mateo", "Le mando un correo con el número de lote para su doctor. Guarde la bolsa, por favor."],
+        [425, "Diego", "Bueno. Gracias por ayudarme tan rápido, de verdad."]
+      ],
+      "alerts": [[284, "SAFETY_REPORT"], [312, "UPSET_CALLER"], [430, "CALLER_CALMER"], [525, "TURNED_AROUND"]]
+    },
+    {
+      "id": "priya", "name": "Priya Raman", "customerId": "C1003", "language": "en", "vipTier": "gold", "intent": "recall", "urgency": "normal",
+      "start": 260, "queue": "VIP", "queued": 300, "answered": 312, "agent": "Omar", "end": 465, "outcome": "Handled",
+      "summary": "Priya's lot is on the list only because of a wrong date on the bag, so this call is quick to calm.",
+      "lines": [
+        [318, "Omar", "Hi Priya. Your bags are from lot 4423. The peanut problem isn't in that lot. The date on the bag is wrong."],
+        [336, "Priya", "Oh, that's a relief. So they're safe?"],
+        [350, "Omar", "Yes, once you check the date with me. I can also refund them if you'd rather."]
+      ]
+    },
+    {
+      "id": "sam", "name": "Sam Delacroix", "customerId": "C1007", "language": "en", "vipTier": "gold", "intent": "recall", "urgency": "normal",
+      "start": 300, "queue": "VIP", "queued": 335, "answered": 470, "agent": "Omar", "end": 590, "outcome": "Handled",
+      "summary": "Sam waited over two minutes and hangs up unhappy. Not every call is saved, and this one goes to a supervisor for a callback.",
+      "lines": [
+        [474, "Omar", "Hi Sam, sorry about the wait."],
+        [482, "Sam", "I've been a gold member for six years and I sat on hold for this?"],
+        [498, "Sam", "This is ridiculous. I'm so tired of it."],
+        [514, "Sam", "Just cancel my subscription."],
+        [540, "Omar", "I can do that. Before I do, may I refund the 36 bags?"],
+        [562, "Sam", "Fine. Refund it and cancel it."]
+      ],
+      "alerts": [[502, "UPSET_CALLER"], [517, "WANTS_MANAGER"], [620, "STILL_UPSET"]]
+    },
+    {
+      "id": "nora", "name": "Nora Lindqvist", "customerId": "C1008", "language": "en", "vipTier": "none", "intent": "new_order", "urgency": "normal",
+      "start": 340, "end": 400, "outcome": "SelfServed"
+    }
+  ],
+  "background_columns": ["id", "start", "queue", "queued", "answered", "agent", "end", "outcome", "alerts"],
+  "background": [
+    ["b01", 165, "Recall", 195, 205, "Casey", 300, "Handled"],
+    ["b02", 170, "Recall", 200, 210, "Devon", 330, "Handled"],
+    ["b03", 185, "Recall", 220, 305, "Casey", 395, "Handled"],
+    ["b04", 195, "Recall", 230, 335, "Devon", 440, "Handled"],
+    ["b05", 205, "Recall", 240, null, null, 350, "Abandoned"],
+    ["b06", 215, "Recall", 250, 370, "Jordan", 470, "Handled"],
+    ["b07", 225, "Recall ES", 255, 270, "Sofia", 380, "Handled"],
+    ["b08", 240, "Recall", 275, 380, "Lee", 475, "Handled"],
+    ["b09", 250, "Recall", 285, 400, "Casey", 500, "Handled"],
+    ["b10", 270, "Recall ES", 305, 390, "Sofia", 480, "Handled"],
+    ["b11", 290, "Recall", 325, 445, "Devon", 540, "Handled"],
+    ["b12", 310, "Recall", 345, null, null, 430, "Abandoned"],
+    ["b13", 330, "Recall", 365, 475, "Jordan", 560, "Handled"],
+    ["b14", 350, "Recall", 385, 480, "Lee", 565, "Handled"],
+    ["b15", 370, "Recall", 400, 505, "Casey", 590, "Handled", [[530, "UPSET_CALLER"], [570, "CALLER_CALMER"]]],
+    ["b16", 380, "Recall", 410, null, null, 440, "CallbackBooked"],
+    ["b17", 420, null, null, null, null, 480, "SelfServed"],
+    ["b18", 441, "Recall", 442, 600, "Devon", 690, "Handled"],
+    ["b19", 450, null, null, null, null, 505, "SelfServed"],
+    ["b20", 470, "Recall", 500, 565, "Jordan", 650, "Handled"],
+    ["b21", 520, "Recall", 550, 570, "Lee", 660, "Handled"],
+    ["b22", 600, "Recall", 625, 632, "Casey", 700, "Handled"],
+    ["b23", 640, null, null, null, null, 690, "SelfServed"],
+    ["b24", 690, "Orders", 715, 722, "Jordan", 800, "Handled"],
+    ["b25", 745, null, null, null, null, 790, "SelfServed"]
+  ],
+  "callback_of": {"b18": "b16"}
+}

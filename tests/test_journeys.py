@@ -22,7 +22,11 @@ from test_crunch_customer import functions, load  # noqa: F401
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "assistant" / "tests"))
+sys.path[:0] = [str(ROOT / "lambda" / "crunch_insights"), str(ROOT / "demo" / "recall-surge")]
+import insights  # noqa: E402
+import play  # noqa: E402
 import test_handler as assistant  # noqa: E402
+import widget  # noqa: E402
 
 CONTACT_ID = "aaaaaaaa-0000-0000-0000-000000000001"
 VOICES = {"en": "Joanna", "es": "Lupe"}
@@ -293,6 +297,56 @@ def test_keypad_recall_opens_one_case(call, cases):
     c = call(phone=DIEGO, lex_fails=True, keys={"es_menu": "4", "es_sick": "1"})
     check(c, "queued", "Recall ES", "1", "es")
     assert len(cases()) == 1 and "Abrí un caso" in heard(c)
+
+
+# What the supervisor sees
+
+
+def watch(journey):
+    """Sends the call's events to the supervisor view. Returns (row, alerts, metrics)."""
+    alerts, metrics, store = [], [], play.MemoryStore()
+    view = insights.Insights(store, lambda subject, *_: alerts.append(subject), lambda line: metrics.append(json.loads(line)))
+    directory = insights.DemoDirectory({"attributes": journey.attributes, "queueName": journey.queue or ""})
+    queue = {"queueInfo": {"queueArn": "x/queue/q1", "enqueueTimestamp": "2026-01-06T15:01:00Z"}}
+    steps = [("INITIATED", {}), ("QUEUED", queue)] if journey.result == "queued" else [("INITIATED", {}), ("DISCONNECTED", {})]
+    for minute, (kind, extra) in enumerate(steps):
+        detail = {"eventType": kind, "contactId": CONTACT_ID, "channel": "VOICE", "initiationMethod": "INBOUND", **extra}
+        view.handle({"source": "aws.connect", "time": f"2026-01-06T15:0{minute}:00Z", "detail": detail}, directory)
+    return store.get(CONTACT_ID), alerts, {name for line in metrics for name in line if name not in ("_aws", "Queue")}
+
+
+def test_queue_names_match_the_dashboard(rendered):
+    groups = {insights.split_queue(q["name"]) for q in pick(rendered, "aws_connect_queue")}
+    assert groups == {(name, language) for name in widget.QUEUES for language in ("en", "es")}
+
+
+def test_dashboard_shows_the_waiting_caller(call):
+    row, _, metrics = watch(call(phone=LUCIA, talk=[turn("Support", "necesito ayuda")]))
+    assert (row["customerName"], row["vipTier"], row["queue"], row["language"]) == ("Lucía Benítez", "platinum", "VIP", "es")
+    assert metrics == {"Queued"}
+
+
+def test_dashboard_counts_calls_the_assistant_finished(call):
+    c = call(phone=AIKO, talk=[turn("OrderStatus", "where is my order"), turn("Goodbye", "no thanks")])
+    assert watch(c)[2] == {"SelfServed"}
+
+
+def test_dashboard_counts_booked_callbacks(call):
+    c = call(phone=TOM, open_=False, keys={"en_closed": "1"}, talk=[turn("Support", "help")])
+    assert c.result == "callback" and watch(c)[2] == {"CallbackBooked"}
+
+
+@pytest.mark.xfail(strict=True, reason="insights: only Contact Lens raises illness alerts, and it does not hear the assistant")
+def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
+    c = call(phone=DIEGO, talk=[turn("RecallReport", "mi hija tuvo una reacción alérgica", Symptoms="yes")])
+    row, alerts, metrics = watch(c)
+    assert row.get("safety") and alerts and "SafetyReports" in metrics
+
+
+@pytest.mark.xfail(strict=True, reason="insights: every call that ends without a queue counts as handled by the assistant")
+def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):
+    c = call(phone=TOM, open_=False, talk=[turn("Support", "help")])
+    assert c.result == "hung up" and "SelfServed" not in watch(c)[2]
 
 
 # When something breaks

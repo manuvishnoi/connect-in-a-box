@@ -8,7 +8,13 @@ AWS Connect exploration. This repository contains Terraform that creates an Amaz
 - Three security profiles: `Team Admin`, `Team Supervisor`, and `Team Agent`.
 - Any users you define. There are none by default.
 
-It does not claim a phone number or create queues or flows.
+- The Crunch Co. demo, a made-up snack company in the middle of a recall:
+  - [Call routing](docs/crunch-routing.md): queues, flows, callbacks, and hold messages in English and Spanish.
+  - [AI voice assistant](docs/assistant.md).
+  - [Customer data](docs/crunch-customer-data.md): caller lookup, orders, cases, and the agent's screen.
+  - [Supervisor view](docs/crunch-insights.md): call recording, alerts for upset callers, and a live dashboard.
+
+It does not claim a phone number.
 
 ## Before you start
 
