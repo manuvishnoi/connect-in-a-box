@@ -10,16 +10,16 @@ How a call moves through the Crunch Co. demo, and what the other pieces can rely
 
    | Caller | Queue | Priority |
    | --- | --- | --- |
-   | Recall, urgent | Recall | 1 |
-   | Recall | Recall | 2 |
+   | Recall, someone is or may be sick | Recall | 1 |
+   | Any other recall call | Recall | 2 |
    | Platinum customer | VIP | 2 |
    | Gold customer | VIP | 3 |
    | Order status or new order | Orders | 5 |
    | Anything else | Support | 5 |
 
-   Recall callers get a case before they reach the queue. On the keypad menu, a caller who doesn't answer whether anyone got sick is treated as urgent.
-4. **Never stuck.** Orders and Support offer a callback when they are closed, when nobody is staffed, or when 3 contacts are already waiting. Everyone on hold gets the offer again every 45 seconds. A callback keeps the caller's place in line.
-5. **Announced.** The agent hears who is calling, such as "Urgent recall call. Maya Lopez", before they are connected.
+   Recall callers get a case before they reach the queue. Being sick is what puts a caller first, not the urgency of the case, because every case about a high severity batch is urgent. The assistant or the keypad menu asks, and no clear answer counts as unsure.
+4. **Never stuck.** Orders and Support offer a callback when they are closed, when nobody is staffed, or when 3 contacts are already waiting. Recall and VIP offer one at once when nobody is staffed, but not because the line is long. Everyone on hold gets the offer again every 45 seconds. Recall callers hear only safety advice on hold, without music. A callback keeps the caller's place in line.
+5. **Announced.** The agent hears who is calling, such as "Possible illness. Recall call. Diego Marin", before they are connected.
 
 Orders and Support are open weekdays 8 AM to 8 PM and Saturdays 10 AM to 6 PM Eastern. VIP and Recall never close.
 
@@ -46,6 +46,7 @@ To put a user on a team, set `routing_profile = "Crunch Demo Agent"` (or another
 | `callContactId` | Main flow | Contact ID of the call |
 | `intent` | Assistant or keypad menu | `none` until known, then `order_status`, `new_order`, `support`, `recall` |
 | `urgency` | Assistant, keypad menu, or `crunch-create-case` | `normal`, `high` |
+| `illness` | Assistant or keypad menu | `none` if nobody asked, `yes`, `unsure`, `no` |
 | `assistantOutcome` | Assistant | `none`, `resolved`, `transfer` |
 | `assistantSummary` | Assistant | One line for the agent |
 | `caseId` | Assistant or routing flow | `none` until a case is opened |

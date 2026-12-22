@@ -21,6 +21,7 @@ locals {
       menu_again   = "Sorry, I didn't get that."
       sick         = "Please stop eating the recalled snack. If anyone has felt sick after eating it, press 1. Otherwise, press 2."
       goodbye      = "Thank you for calling Crunch Co. Goodbye."
+      goodbye_done = "Goodbye."
       busy         = "Everyone is helping other customers right now. To keep your place in line and get a call back, press 1. To stay on the line, press 2."
       closed       = "Our team is away right now. We're open weekdays from 8 AM to 8 PM, and Saturdays from 10 AM to 6 PM, Eastern time. If you'd like us to call you back, press 1. Otherwise, press 2."
       number       = "We'll call the number you're calling from. If that's right, press 1. To use a different number, press 2."
@@ -34,6 +35,11 @@ locals {
         "Here's one for the break room. Potato chips are thin because that's what makes them snap. The crunch really is the point.",
         "If you're calling about the recall, it helps to have the bag nearby. The batch code is printed next to the best by date.",
       ]
+      hold_recall = [
+        "While you wait, please don't eat the recalled snack, and don't give it to anyone else.",
+        "Please keep the bag, even if it's open. The batch code is printed next to the best by date, and we may ask you for it.",
+        "If someone is having trouble breathing or feels very ill, hang up and call 9 1 1 now.",
+      ]
       hold_offer = "Would you rather get a call back? You'll keep your place in line. Press 1 for a callback, or stay on the line."
       calling    = "Hello, this is Crunch Co. calling. This call may be recorded. One moment while I connect you."
     }
@@ -43,6 +49,7 @@ locals {
       menu_again   = "Disculpe, no entendí."
       sick         = "Por favor, deje de comer el producto retirado. Si alguien se ha sentido mal después de comerlo, oprima 1. Si no, oprima 2."
       goodbye      = "Gracias por llamar a Crunch Co. Hasta luego."
+      goodbye_done = "Hasta luego."
       busy         = "En este momento todos están atendiendo a otros clientes. Para conservar su lugar en la fila y recibir una llamada, oprima 1. Para seguir en la línea, oprima 2."
       closed       = "Nuestro equipo no está disponible en este momento. Atendemos de lunes a viernes de 8 de la mañana a 8 de la noche, y los sábados de 10 de la mañana a 6 de la tarde, hora del este. Si quiere que le devolvamos la llamada, oprima 1. Si no, oprima 2."
       number       = "Le llamaremos al número desde el que nos llama. Si es correcto, oprima 1. Para usar otro número, oprima 2."
@@ -55,6 +62,11 @@ locals {
       hold_facts = [
         "Un dato curioso. Las papas fritas son delgadas para que truenen al morderlas. Lo crujiente es lo más importante.",
         "Si llama por el retiro, tenga la bolsa a la mano. El código del lote está junto a la fecha de caducidad.",
+      ]
+      hold_recall = [
+        "Mientras espera, por favor no coma el producto retirado ni se lo dé a nadie más.",
+        "Guarde la bolsa, aunque esté abierta. El código del lote está junto a la fecha de caducidad, y es posible que se lo pidamos.",
+        "Si alguien tiene dificultad para respirar o se siente muy mal, cuelgue y llame al 9 1 1 ahora mismo.",
       ]
       hold_offer = "¿Prefiere que le llamemos? Conservará su lugar en la fila. Oprima 1 para recibir una llamada, o siga en la línea."
       calling    = "Hola, le llamamos de Crunch Co. Esta llamada puede ser grabada. Un momento, le comunico."
@@ -81,12 +93,12 @@ locals {
   # Which queue a caller lands in and how far forward. Lower numbers are
   # answered first, and Amazon Connect gives everyone else 5.
   routing_priorities = {
-    recall_urgent = { topic = "recall", priority = "1", next = "transfer" }
-    recall        = { topic = "recall", priority = "2", next = "transfer" }
-    platinum      = { topic = "vip", priority = "2", next = "transfer" }
-    gold          = { topic = "vip", priority = "3", next = "transfer" }
-    support       = { topic = "support", priority = "5", next = "hours" }
-    orders        = { topic = "orders", priority = "5", next = "hours" }
+    recall_sick = { topic = "recall", priority = "1", next = "anyone" }
+    recall      = { topic = "recall", priority = "2", next = "anyone" }
+    platinum    = { topic = "vip", priority = "2", next = "anyone" }
+    gold        = { topic = "vip", priority = "3", next = "anyone" }
+    support     = { topic = "support", priority = "5", next = "hours" }
+    orders      = { topic = "orders", priority = "5", next = "hours" }
   }
 
   routing_menu_choices = {
@@ -134,6 +146,7 @@ module "routing_main_json" {
                 language         = "en"
                 intent           = "none"
                 urgency          = "normal"
+                illness          = "none"
                 sentiment        = "neutral"
                 caseId           = "none"
                 orderId          = "none"
@@ -375,27 +388,30 @@ module "routing_main_json" {
                 id     = "${lang}_sick"
                 type   = "GetParticipantInput"
                 params = { Text = local.routing_say[lang].sick, InputTimeLimitSeconds = "6", StoreInput = "False" }
-                next   = "to_routing"
+                next   = "${lang}_sick_unsure"
                 when = [
-                  { is = "1", next = "${lang}_urgent" },
-                  { is = "2", next = "to_routing" },
+                  { is = "1", next = "${lang}_sick_yes" },
+                  { is = "2", next = "${lang}_sick_no" },
                 ]
-                # No answer to a health question counts as urgent.
-                errors = { InputTimeLimitExceeded = "${lang}_urgent", NoMatchingCondition = "${lang}_urgent", NoMatchingError = "${lang}_urgent" }
+                # No clear answer to a health question counts as unsure.
+                errors = { InputTimeLimitExceeded = "${lang}_sick_unsure", NoMatchingCondition = "${lang}_sick_unsure", NoMatchingError = "${lang}_sick_unsure" }
               },
-              {
-                id     = "${lang}_urgent"
-                type   = "UpdateContactAttributes"
-                params = { TargetContact = "Current", Attributes = { urgency = "high" } }
-                next   = "to_routing"
-                errors = { NoMatchingError = "to_routing" }
-              },
+            ],
+            [
+              for answer, urgency in { yes = "high", unsure = "high", no = "normal" } : {
+                id                         = "${lang}_sick_${answer}"
+                type                       = "UpdateContactAttributes"
+                params                     = { TargetContact = "Current", Attributes = { illness = answer, urgency = urgency } }
+                next                       = "to_routing"
+                errors                     = { NoMatchingError = "to_routing" }
+              }
             ]
           )
         },
       ]
     ])[*].row,
-    # The assistant can change the language, so look at it again before goodbye.
+    # The assistant has thanked the caller, so only say goodbye. It can change the
+    # language, so look at that again first.
     [concat(
       [
         {
@@ -422,7 +438,7 @@ module "routing_main_json" {
             enabled = local.routing_links.assistant_module_id != null
             id      = "${lang}_goodbye"
             type    = "MessageParticipant"
-            params  = { Text = local.routing_say[lang].goodbye }
+            params  = { Text = local.routing_say[lang].goodbye_done }
             next    = "hang_up"
             errors  = { NoMatchingError = "hang_up" }
           },
@@ -507,7 +523,7 @@ module "routing_route_json" {
                 params = { ComparisonValue = "$.Attributes.intent" }
                 next   = "${lang}_vip"
                 # The recall comes before VIP status: safety first.
-                when   = [{ is = "recall", next = local.routing_links.create_case_arn == null ? "${lang}_urgency" : "${lang}_has_case" }]
+                when   = [{ is = "recall", next = local.routing_links.create_case_arn == null ? "${lang}_illness" : "${lang}_has_case" }]
                 errors = { NoMatchingCondition = "${lang}_vip" }
               },
             ],
@@ -518,7 +534,7 @@ module "routing_route_json" {
                 type    = "Compare"
                 params  = { ComparisonValue = "$.Attributes.caseId" }
                 next    = "${lang}_open_case"
-                when    = [{ op = "TextStartsWith", is = "CASE-", next = "${lang}_urgency" }]
+                when    = [{ op = "TextStartsWith", is = "CASE-", next = "${lang}_illness" }]
                 errors  = { NoMatchingCondition = "${lang}_open_case" }
               },
               {
@@ -533,6 +549,7 @@ module "routing_route_json" {
                   LambdaInvocationAttributes = {
                     intent   = "recall"
                     urgency  = "$.Attributes.urgency"
+                    illness  = "$.Attributes.illness"
                     language = "$.Attributes.language"
                     summary  = "$.Attributes.assistantSummary"
                     # A high severity batch makes the case, and so the call, urgent.
@@ -541,7 +558,7 @@ module "routing_route_json" {
                   }
                 }
                 next   = "${lang}_say_case"
-                errors = { NoMatchingError = "${lang}_urgency" }
+                errors = { NoMatchingError = "${lang}_illness" }
               },
               {
                 enabled = local.routing_links.create_case_arn != null
@@ -559,17 +576,22 @@ module "routing_route_json" {
                   TargetContact = "Current"
                   Attributes    = { caseId = "$.External.caseId", urgency = "$.External.urgency" }
                 }
-                next   = "${lang}_urgency"
-                errors = { NoMatchingError = "${lang}_urgency" }
+                next   = "${lang}_illness"
+                errors = { NoMatchingError = "${lang}_illness" }
               },
             ],
             [
               {
-                id     = "${lang}_urgency"
+                id     = "${lang}_illness"
                 type   = "Compare"
-                params = { ComparisonValue = "$.Attributes.urgency" }
+                params = { ComparisonValue = "$.Attributes.illness" }
                 next   = "${lang}_priority_recall"
-                when   = [{ is = "high", next = "${lang}_priority_recall_urgent" }]
+                # Being sick is what puts a caller first. Urgency is not enough,
+                # because every case about a high severity batch is urgent.
+                when = [
+                  { is = "yes", next = "${lang}_priority_recall_sick" },
+                  { is = "unsure", next = "${lang}_priority_recall_sick" },
+                ]
                 errors = { NoMatchingCondition = "${lang}_priority_recall" }
               },
               {
@@ -635,6 +657,16 @@ module "routing_route_json" {
               next   = "${lang}_busy"
               when   = [{ op = "NumberGreaterThan", is = "0", next = "${lang}_line" }]
               errors = { NoMatchingError = "${lang}_line" }
+            },
+            {
+              # Recall and VIP callers wait however long the line is, but should
+              # not wait for a team that isn't there.
+              id     = "${lang}_anyone"
+              type   = "CheckMetricData"
+              params = { MetricType = "NumberOfAgentsStaffed" }
+              next   = "${lang}_busy"
+              when   = [{ op = "NumberGreaterThan", is = "0", next = "${lang}_transfer" }]
+              errors = { NoMatchingError = "${lang}_transfer" }
             },
             {
               id     = "${lang}_line"
@@ -806,62 +838,93 @@ module "routing_in_queue_json" {
       { id = "hang_up", type = "DisconnectParticipant" },
     ]],
     [
-      for lang, about in local.routing_languages : [
-        {
-          id     = "${lang}_hello"
-          type   = "MessageParticipant"
-          params = { Text = local.routing_say[lang].hold_hello }
-          next   = "${lang}_hold"
-          errors = { NoMatchingError = "${lang}_hold" }
-        },
-        {
-          id   = "${lang}_hold"
-          type = "MessageParticipantIteratively"
-          params = {
-            Messages = flatten([
-              for fact in local.routing_say[lang].hold_facts : concat(
-                [for prompt in data.aws_connect_prompt.routing_hold_music : { PromptId = prompt.arn }],
-                [{ Text = fact }]
-              )
-            ])
-            InterruptFrequencySeconds = "45"
+      for lang, about in local.routing_languages : concat(
+        [
+          {
+            id     = "${lang}_hello"
+            type   = "MessageParticipant"
+            params = { Text = local.routing_say[lang].hold_hello }
+            next   = "${lang}_topic"
+            errors = { NoMatchingError = "${lang}_topic" }
+          },
+          {
+            id     = "${lang}_topic"
+            type   = "Compare"
+            params = { ComparisonValue = "$.Attributes.intent" }
+            next   = "${lang}_hold"
+            when   = [{ is = "recall", next = "${lang}_recall_hold" }]
+            errors = { NoMatchingCondition = "${lang}_hold" }
+          },
+          {
+            id   = "${lang}_hold"
+            type = "MessageParticipantIteratively"
+            params = {
+              Messages = flatten([
+                for fact in local.routing_say[lang].hold_facts : concat(
+                  [for prompt in data.aws_connect_prompt.routing_hold_music : { PromptId = prompt.arn }],
+                  [{ Text = fact }]
+                )
+              ])
+              InterruptFrequencySeconds = "45"
+            }
+            next   = "${lang}_offer"
+            when   = [{ is = "MessagesInterrupted", next = "${lang}_offer" }]
+            errors = { NoMatchingError = "${lang}_offer" }
+          },
+          {
+            # Safety advice only: no music and no jokes for recall callers.
+            id   = "${lang}_recall_hold"
+            type = "MessageParticipantIteratively"
+            params = {
+              Messages                  = [for advice in local.routing_say[lang].hold_recall : { SSML = "<speak>${advice}<break time=\"6s\"/></speak>" }]
+              InterruptFrequencySeconds = "45"
+            }
+            next   = "${lang}_recall_offer"
+            when   = [{ is = "MessagesInterrupted", next = "${lang}_recall_offer" }]
+            errors = { NoMatchingError = "${lang}_recall_offer" }
+          },
+        ],
+        # Each offer goes back to its own hold messages.
+        [
+          for kind in ["", "recall_"] : {
+            id     = "${lang}_${kind}offer"
+            type   = "GetParticipantInput"
+            params = { Text = local.routing_say[lang].hold_offer, InputTimeLimitSeconds = "4", StoreInput = "False" }
+            next   = "${lang}_${kind}hold"
+            when   = [{ is = "1", next = "${lang}_callback" }]
+            errors = {
+              InputTimeLimitExceeded = "${lang}_${kind}hold"
+              NoMatchingCondition    = "${lang}_${kind}hold"
+              NoMatchingError        = "${lang}_${kind}hold"
+            }
           }
-          next   = "${lang}_offer"
-          when   = [{ is = "MessagesInterrupted", next = "${lang}_offer" }]
-          errors = { NoMatchingError = "${lang}_offer" }
-        },
-        {
-          id     = "${lang}_offer"
-          type   = "GetParticipantInput"
-          params = { Text = local.routing_say[lang].hold_offer, InputTimeLimitSeconds = "4", StoreInput = "False" }
-          next   = "${lang}_hold"
-          when   = [{ is = "1", next = "${lang}_callback" }]
-          errors = { InputTimeLimitExceeded = "${lang}_hold", NoMatchingCondition = "${lang}_hold", NoMatchingError = "${lang}_hold" }
-        },
-        {
-          # Calls back the number the customer is calling from.
-          id     = "${lang}_callback"
-          type   = "CreateCallbackContact"
-          params = { InitialCallDelaySeconds = "10", MaximumConnectionAttempts = "3", RetryDelaySeconds = "600" }
-          next   = "${lang}_callback_mark"
-          errors = { NoMatchingError = "${lang}_hold" }
-        },
-        {
-          # Tells the supervisor view that this caller did not give up.
-          id     = "${lang}_callback_mark"
-          type   = "UpdateContactAttributes"
-          params = { TargetContact = "Current", Attributes = { callbackRequested = "true" } }
-          next   = "${lang}_callback_ok"
-          errors = { NoMatchingError = "${lang}_callback_ok" }
-        },
-        {
-          id     = "${lang}_callback_ok"
-          type   = "MessageParticipant"
-          params = { Text = local.routing_say[lang].callback_ok }
-          next   = "hang_up"
-          errors = { NoMatchingError = "hang_up" }
-        },
-      ]
+        ],
+        [
+          {
+            # Calls back the number the customer is calling from.
+            id     = "${lang}_callback"
+            type   = "CreateCallbackContact"
+            params = { InitialCallDelaySeconds = "10", MaximumConnectionAttempts = "3", RetryDelaySeconds = "600" }
+            next   = "${lang}_callback_mark"
+            errors = { NoMatchingError = "${lang}_topic" }
+          },
+          {
+            # Tells the supervisor view that this caller did not give up.
+            id     = "${lang}_callback_mark"
+            type   = "UpdateContactAttributes"
+            params = { TargetContact = "Current", Attributes = { callbackRequested = "true" } }
+            next   = "${lang}_callback_ok"
+            errors = { NoMatchingError = "${lang}_callback_ok" }
+          },
+          {
+            id     = "${lang}_callback_ok"
+            type   = "MessageParticipant"
+            params = { Text = local.routing_say[lang].callback_ok }
+            next   = "hang_up"
+            errors = { NoMatchingError = "hang_up" }
+          },
+        ]
+      )
     ]
   )
 }
@@ -889,15 +952,15 @@ module "routing_agent_whisper_json" {
         type   = "Compare"
         params = { ComparisonValue = "$.Attributes.intent" }
         next   = "is_vip"
-        when   = [{ is = "recall", next = "is_urgent" }]
+        when   = [{ is = "recall", next = "is_sick" }]
         errors = { NoMatchingCondition = "is_vip" }
       },
       {
-        id     = "is_urgent"
+        id     = "is_sick"
         type   = "Compare"
-        params = { ComparisonValue = "$.Attributes.urgency" }
+        params = { ComparisonValue = "$.Attributes.illness" }
         next   = "say_recall"
-        when   = [{ is = "high", next = "say_urgent" }]
+        when   = [{ is = "yes", next = "say_sick" }, { is = "unsure", next = "say_sick" }]
         errors = { NoMatchingCondition = "say_recall" }
       },
       {
@@ -912,7 +975,7 @@ module "routing_agent_whisper_json" {
     ],
     [
       for id, text in {
-        say_urgent = "Urgent recall call. $.Attributes.customerName."
+        say_sick   = "Possible illness. Recall call. $.Attributes.customerName."
         say_recall = "Recall call. $.Attributes.customerName."
         say_vip    = "V I P, $.Attributes.vipTier. $.Attributes.customerName."
         say_caller = "$.Queue.Name. $.Attributes.customerName."

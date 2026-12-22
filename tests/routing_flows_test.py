@@ -252,6 +252,7 @@ class Call:
         elif kind == "MessageParticipant":
             self.said.append((self.voice, self.value(params["Text"])))
         elif kind == "MessageParticipantIteratively":
+            self.said += [(self.voice, m.get("Text") or m.get("SSML") or "[music]") for m in params["Messages"]]
             return ("result", "MessagesInterrupted")
         elif kind == "Compare":
             return ("result", self.value(params["ComparisonValue"]))
@@ -292,6 +293,8 @@ class Call:
             return "stop"
         elif kind == "CreateCallbackContact":
             self.result = "callback"
+        elif kind == "EndFlowExecution":
+            return "stop"
         elif kind == "DisconnectParticipant":
             self.result = self.result or "hung up"
             return "stop"
@@ -314,6 +317,8 @@ def scenarios(flows, queues, linked):
     yield "keypad: recall at night with nobody staffed", dict(keys={"es_menu": "4", "ask_language": "2"}, open_=False, staffed=0), ("queued", "Recall ES", "1", "es")
     yield "keypad: silence goes to support", dict(), ("queued", "Support", "5", "en")
     yield "keypad: wrong keys go to support", dict(keys={"en_menu": "999"}), ("queued", "Support", "5", "en")
+    yield "keypad: recall with nobody staffed, takes the callback", dict(keys={"en_menu": "4", "en_sick": "1", "en_busy": "1"}, staffed=0), ("callback", "Recall", "1", "en")
+    yield "keypad: a long recall line gets no callback offer", dict(keys={"en_menu": "4", "en_sick": "2", "en_busy": "1"}, waiting=9), ("queued", "Recall", "2", "en")
     yield "busy: waits", dict(keys={"en_menu": "2", "en_busy": "2"}, waiting=3), ("queued", "Orders", "5", "en")
     yield "busy: one below the limit is not busy", dict(keys={"en_menu": "2", "en_busy": "1"}, waiting=2), ("queued", "Orders", "5", "en")
     yield "busy: callback", dict(keys={"en_menu": "2", "en_busy": "1", "en_number": "1"}, waiting=3), ("callback", "Orders", "5", "en")
@@ -331,13 +336,16 @@ def scenarios(flows, queues, linked):
     yield "assistant: answered the question", dict(customer=maya, assistant={"assistantOutcome": "resolved", "intent": "order_status"}), ("hung up", None, None, "en")
     yield "assistant: platinum customer", dict(customer=maya, assistant=heard(intent="new_order"), open_=False), ("queued", "VIP", "2", "en")
     yield "assistant: gold customer in Spanish", dict(customer=dict(luis, vipTier="gold"), assistant=heard(intent="support")), ("queued", "VIP ES", "3", "es")
-    yield "assistant: urgent recall beats VIP", dict(customer=maya, assistant=heard(intent="recall", urgency="high")), ("queued", "Recall", "1", "en")
+    yield "assistant: VIP with nobody staffed takes the callback", dict(customer=maya, assistant=heard(intent="support"), staffed=0, keys={"en_busy": "1"}), ("callback", "VIP", "2", "en")
+    yield "assistant: sick caller beats VIP", dict(customer=maya, assistant=heard(intent="recall", urgency="high", illness="yes")), ("queued", "Recall", "1", "en")
+    yield "assistant: unsure about being sick", dict(assistant=heard(intent="recall", urgency="high", illness="unsure")), ("queued", "Recall", "1", "en")
+    yield "assistant: urgent recall, nobody sick", dict(customer=maya, assistant=heard(intent="recall", urgency="high", illness="no")), ("queued", "Recall", "2", "en")
     yield "assistant: recall in Spanish", dict(customer=luis, assistant=heard(intent="recall")), ("queued", "Recall ES", "2", "es")
     yield "assistant: caller switches to Spanish", dict(assistant=heard(intent="new_order", language="es")), ("queued", "Orders ES", "5", "es")
     yield "assistant: breaks", dict(customer=maya, fail=["en_assistant"], keys={"en_menu": "3"}), ("queued", "VIP", "2", "en")
     yield "assistant: gives up", dict(assistant=heard(), keys={"en_menu": "1"}), ("queued", "Orders", "5", "en")
     yield "lookup breaks", dict(fail=["lookup"], assistant=heard(intent="support")), ("queued", "Support", "5", "en")
-    yield "opening the case breaks", dict(fail=["en_open_case"], assistant=heard(intent="recall", urgency="high")), ("queued", "Recall", "1", "en")
+    yield "opening the case breaks", dict(fail=["en_open_case"], assistant=heard(intent="recall", urgency="high", illness="yes")), ("queued", "Recall", "1", "en")
 
 
 def main():
@@ -376,14 +384,29 @@ def main():
                 print("       " + " > ".join(call.path))
 
         # A caller on hold ignores the first callback offer and takes the second.
-        for lang, keys in {"en": {"en_menu": "4"}, "es": {"ask_language": "2", "es_menu": "4"}}.items():
-            call = Call(flows, queues, keys=dict(keys, **{f"{lang}_offer": [None, "1"]}))
-            waiting, call.result = call.result, None
-            call.follow(flows["Crunch In Queue"])
-            good = waiting == "queued" and call.result == "callback" and call.attributes.get("callbackRequested") == "true"
-            good = good and call.path.count(f"{lang}_offer") == 2
+        for lang, start in {"en": {}, "es": {"ask_language": "2"}}.items():
+            for choice, offer in {"3": f"{lang}_offer", "4": f"{lang}_recall_offer"}.items():
+                call = Call(flows, queues, keys={**start, f"{lang}_menu": choice, offer: [None, "1"]})
+                waiting, call.result, call.said = call.result, None, []
+                call.follow(flows["Crunch In Queue"])
+                text = " ".join(t for _, t in call.said)
+                recall = choice == "4"
+                good = waiting == "queued" and call.result == "callback" and call.attributes.get("callbackRequested") == "true"
+                good = good and call.path.count(offer) == 2
+                good = good and ("[music]" in text) != recall and ("9 1 1" in text) == recall
+                good = good and not (recall and re.search("chips|papas", text))
+                failures += not good
+                print(f"  {'ok  ' if good else 'FAIL'} on hold ({lang}, {'recall' if recall else 'support'}): right messages, takes the second offer")
+
+        # What the agent hears first.
+        for illness, words in {"yes": "Possible illness", "unsure": "Possible illness", "no": "Recall call", "none": "Recall call"}.items():
+            call = Call(flows, queues)
+            call.attributes.update(intent="recall", urgency="high", illness=illness)
+            call.said = []
+            call.follow(flows["Crunch Agent Whisper"])
+            good = call.said[0][1].startswith(words)
             failures += not good
-            print(f"  {'ok  ' if good else 'FAIL'} on hold ({lang}): takes the second callback offer")
+            print(f"  {'ok  ' if good else 'FAIL'} agent whisper, illness {illness}")
     print(f"\n{failures} problem(s)" if failures else "\nAll checks passed.")
     return 1 if failures else 0
 
