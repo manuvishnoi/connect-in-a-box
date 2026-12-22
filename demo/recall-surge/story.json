@@ -7,7 +7,7 @@
     {"at": 150, "who": "Crunch Co.", "mark": "Recall posted", "text": "Crunch Co. recalls Blazin' Chili Lime. Lots 4417 and 4418 contain undeclared peanuts. Do not eat them."},
     {"at": 255, "who": "Dashboard", "text": "Recall calls are pouring in. The recall surge alarm turns red shortly after."},
     {"at": 264, "who": "Dashboard", "text": "Diego told the assistant that his daughter reacted, so the supervisor knows before any agent has answered."},
-    {"at": 280, "who": "Routing", "mark": "Diego answered first", "text": "Mateo's next call is Diego. Maya is a platinum customer, but a sick caller goes first."},
+    {"at": 280, "who": "Routing", "mark": "Diego first", "text": "Mateo's next call is Diego. Maya is a platinum customer, but a sick caller goes first."},
     {"at": 328, "who": "Supervisor", "text": "The supervisor joins Diego's call to back up Mateo."},
     {"at": 360, "who": "Supervisor", "mark": "Two agents join", "text": "The supervisor calls in two more agents, Jordan and Lee."},
     {"at": 378, "who": "Routing", "text": "A caller takes the offer of a callback and keeps their place in line."},
