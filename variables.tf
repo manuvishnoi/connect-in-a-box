@@ -80,21 +80,13 @@ variable "security_profiles" {
       base_profile = "CallCenterManager"
       # Lets supervisors see step-by-step guides, such as the Crunch Co. screen.
       permissions = ["CustomViews.Access"]
-      # Left to admins: actions that are hard to undo, and managing users and
-      # profiles, which would let a supervisor make themselves an admin.
-      # Permissions that the base profile doesn't have are ignored.
+      # Left to admins: turning users off, and actions that are hard to undo.
       excluded_permissions = [
         "ContactFlowModules.Delete",
         "ContactFlows.Delete",
         "DeleteCallRecordings",
         "PhoneNumbers.Release",
-        "SecurityProfiles.Create",
-        "SecurityProfiles.Delete",
-        "SecurityProfiles.Edit",
-        "Users.Create",
-        "Users.Delete",
-        "Users.Edit",
-        "Users.EditPermission",
+        "Users.EnableAndDisable",
       ]
     }
     "Team Agent" = {
