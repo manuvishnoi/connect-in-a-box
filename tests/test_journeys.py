@@ -115,7 +115,7 @@ class Journey(routing.Call):
             return ("error", "InputTimeLimitExceeded")
         self.said.append((self.voice, params["Text"]))
         attributes = {k: self.value(v) for k, v in params["LexSessionAttributes"].items()}
-        backend = {"order": lambda p: self.functions["order"](p, None), "case": lambda p: self.functions["case"](p, None)}
+        backend = {name: lambda p, run=self.functions[name]: run(p, None) for name in ("lookup", "order", "case")}
         self.bot = assistant.Call(backend, self.locale.replace("-", "_"), **attributes)
         for intent, text, slots in self.talk:
             self.bot.says(intent, text, **slots)
@@ -215,7 +215,7 @@ def test_aiko_gets_an_answer_without_an_agent(call, cases):
 
 
 def test_maya_learns_her_order_is_recalled(call, cases):
-    c = call(phone=MAYA, talk=[turn("OrderStatus", "where is my order"), turn("RecallReport", "no", Symptoms="no")])
+    c = call(phone=MAYA, talk=[turn("OrderStatus", "where is my order"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes please", Symptoms="no", WantsPerson="yes")])
     check(c, "queued", "Recall", "1")
     [case] = cases()
     assert c.attributes["caseId"] == case["caseId"] and case["batchId"] == "LOT-4417" and case["customerId"] == "C1001"
@@ -261,12 +261,34 @@ def test_stranger_asks_about_an_order(call):
     assert c.attributes["orderId"] == "CR-20421" and c.agent_screen()["Customer"] == "Not recognized"
 
 
+@pytest.mark.xfail(strict=True, reason="customer data: a repeat case keeps its old summary, which says no one is sick")
+def test_caller_who_remembers_an_illness_later_is_urgent_and_the_case_says_so(call, cases):
+    talk = [
+        turn("RecallReport", "lot 4417", BatchCode="4417"),
+        turn("RecallReport", "no", Symptoms="no", BatchCode="4417"),
+        turn("FallbackIntent", "wait, my son just started vomiting"),
+    ]
+    c = call(phone=NORA, talk=talk)
+    check(c, "queued", "Recall", "1")
+    [case] = cases()
+    assert c.attributes["illness"] == "yes" and case["illness"]
+    assert "No one is sick" not in case["summary"] and "No one is sick" not in c.agent_screen()["Open case"]
+
+
 # Spanish
 
 
-def test_lucia_is_answered_in_spanish_without_a_menu(call):
-    c = call(phone=LUCIA, talk=[turn("OrderStatus", "dónde está mi pedido"), turn("Goodbye", "eso es todo")])
+def test_lucia_is_warned_and_answered_in_spanish_without_a_menu(call, cases):
+    talk = [
+        turn("OrderStatus", "dónde está mi pedido"),
+        turn("RecallReport", "no", Symptoms="no"),
+        turn("RecallReport", "no gracias", Symptoms="no", WantsPerson="no"),
+        turn("Goodbye", "eso es todo"),
+    ]
+    c = call(phone=LUCIA, talk=talk)
     check(c, "hung up", language="es")
+    assert heard(c).count("cacahuates no declarados") >= 2 and cases()[0]["batchId"] == "LOT-4418"
+    assert c.attributes["illness"] == "no"
     assert "Hola, Lucía" in heard(c) and "en reparto hoy" in heard(c) and "oprima 2" not in heard(c)
 
 
@@ -344,7 +366,8 @@ def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
 
 
 def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(call):
-    c = call(phone=MAYA, talk=[turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no")])
+    talk = [turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes", Symptoms="no", WantsPerson="yes")]
+    c = call(phone=MAYA, talk=talk)
     row, alert, metrics = watch(c)
     assert row["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
 

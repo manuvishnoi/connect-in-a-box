@@ -18,6 +18,9 @@ slot_types:
     "yes": [yeah, yep, yes they did, yes I did, a little, I feel sick, I am sick, she is sick, he is sick, my son is sick, my daughter is sick, my kid is sick, allergic reaction, throwing up]
     "no": [nope, nah, no one, nobody, not at all, no we are fine, everyone is fine, I feel fine, we feel fine]
     unsure: [not sure, maybe, I don't know, I think so, possibly, hard to say]
+  YesNo:
+    "yes": [yeah, yep, sure, okay, yes please, please, please do, a person, an agent, connect me]
+    "no": [nope, nah, no thanks, no thank you, not now, I'm good, I'm fine, that's okay, that's all]
 
 intents:
   OrderStatus:
@@ -144,6 +147,9 @@ intents:
       BatchCode:
         type: AMAZON.Number
         prompt: Look for the word LOT on the back of the bag. What are the last four digits after it? You can say them or key them in.
+      WantsPerson:
+        type: YesNo
+        prompt: Would you like to talk to a person now?
   SpeakToAgent:
     description: Asks for a person
     utterances:

@@ -21,6 +21,7 @@ NONE = "none"
 RESULT_DEFAULTS = {
     "intent": NONE,
     "urgency": "normal",
+    "illness": NONE,  # yes, unsure, no, or none if nobody asked.
     "assistantOutcome": NONE,
     "assistantSummary": NONE,
     "orderId": NONE,
@@ -33,9 +34,16 @@ MAX_NEGATIVE_TURNS = 3  # Upset turns before a person takes over.
 NEGATIVE_SCORE = 0.7
 
 
-# Callers who open with an illness should not be asked if anyone is sick. This may
-# match too often, which only sends the call to a person sooner.
-ILLNESS = re.compile(r"\b(sick|allerg|throwing up|vomit|enferm|alérgi|alergi)", re.IGNORECASE)
+# Words for illness, in both languages. They match too much on purpose: a wrong
+# match only sends the call to a person sooner. The Contact Lens rule in
+# insights_rules.tf listens for the same things once an agent is on the call.
+ILLNESS = re.compile(
+    r"\b(sick(?! of)|ill\b|allergic|breath|hives|rash\b|swell|swollen|throwing up|threw up|vomit|faint|passed out"
+    r"|poison|hospital|emergency room|ambulance"
+    r"|enferm|al[eé]rgic|respirar|ronchas|urticaria|hinch|desmay|intoxic|(me|se) (siento|siente) mal"
+    r"|sala de emergencia|ambulancia)",
+    re.IGNORECASE,
+)
 
 
 class BackendError(Exception):
@@ -168,6 +176,59 @@ class Turn:
         return self.close("transfer", *messages)
 
 
+def check_home(turn):
+    """Find out once per call if the caller has a recalled batch at home."""
+    if turn.attr("homeChecked"):
+        return
+    try:
+        found = invoke_backend(os.environ["CUSTOMER_LOOKUP_ARN"], turn.caller())
+    except Exception:
+        log.exception("Could not look up the caller, will try again next turn")
+        return
+    turn.attrs["homeChecked"] = "true"
+    if found.get("found") == "true" and not turn.attr("customerId"):
+        turn.attrs["customerId"] = found["customerId"]
+    if found.get("recallAffected") == "true":
+        turn.attrs["homeBatch"] = found["recallBatchId"]
+        turn.attrs["homeOrder"] = found["recallOrderId"]
+
+
+def home_batch(turn):
+    """The worst recalled batch the caller has bought, or None."""
+    return recalled_batches().get(digits_of(turn.attr("homeBatch"))[-4:])
+
+
+def must_warn(turn):
+    """True if the caller has a dangerous batch and we don't know if anyone is sick."""
+    home = home_batch(turn)
+    return bool(home) and home["severity"] == "high" and not turn.attr("illness")
+
+
+def describe(turn, batch):
+    """The words for a batch: its digits, and why it is recalled."""
+    return {
+        "digits": " ".join(digits_of(batch["batchId"])[-4:]),
+        "reason": batch["reasonEs" if turn.language == "es" else "reason"].lower(),
+    }
+
+
+def warn(turn, *messages):
+    """Warn about the batch at home and ask about illness, whatever the caller was doing."""
+    home = home_batch(turn)
+    order = " ".join(digits_of(turn.attr("homeOrder")))
+    return ask_about_illness(
+        turn, *messages, turn.text("home_warning", order=order, product=home["product"], **describe(turn, home))
+    )
+
+
+def ask_about_illness(turn, *messages):
+    save_batch(turn, home_batch(turn))
+    turn.attrs["intent"] = "recall"
+    turn.attrs["active"] = turn.name = "RecallReport"
+    turn.slots = {"Symptoms": None, "BatchCode": None, "WantsPerson": None}
+    return turn.ask("Symptoms", *messages)
+
+
 def order_status(turn):
     turn.attrs["intent"] = "order_status"
     number = digits_of(turn.slot("OrderNumber"))
@@ -203,13 +264,15 @@ def tell_order(turn, order):
     turn.attrs["latestOrderGiven"] = "true"
     turn.attrs["orderId"] = order.get("orderId") or NONE
     turn.attrs["assistantSummary"] = f"Told the status of order {order.get('orderId')}: {order.get('status')}."
-    if order.get("recallAffected") == "true" and not turn.attr("caseId"):
-        # The order holds a recalled batch, which matters more than its status.
-        turn.attrs["batchId"] = order.get("recallBatchId") or NONE
-        turn.attrs["intent"] = "recall"
-        turn.attrs["active"] = turn.name = "RecallReport"
-        turn.slots = {"Symptoms": None, "BatchCode": None}
-        return turn.ask("Symptoms", order.get("spokenSummary"), turn.text("recall_pivot"))
+
+    # A recalled batch matters more than the status, even if it came in another order.
+    this_batch = order.get("recallBatchId") if order.get("recallAffected") == "true" else None
+    if this_batch and not turn.attr("homeBatch"):
+        turn.attrs["homeBatch"], turn.attrs["homeOrder"] = this_batch, order["orderId"]
+    if must_warn(turn) and this_batch != turn.attr("homeBatch"):
+        return warn(turn, order.get("spokenSummary"))
+    if this_batch and not turn.attr("caseId"):
+        return ask_about_illness(turn, order.get("spokenSummary"), turn.text("recall_pivot"))
     return turn.answered(order.get("spokenSummary"))
 
 
@@ -230,58 +293,80 @@ def new_order(turn):
 
 def recall(turn, batch_unknown=False):
     turn.attrs["intent"] = "recall"
+    if turn.slot("WantsPerson"):
+        if turn.slot("WantsPerson") == "no":
+            return turn.answered()
+        return turn.transfer(turn.attr("assistantSummary"), turn.text("recall_transfer"))
+
     symptoms = turn.slot("Symptoms")
-    if not symptoms and ILLNESS.search(turn.transcript):
-        symptoms = "yes"
-
-    # Safety first: ask about illness before anything else.
     if not symptoms:
-        return turn.ask("Symptoms")
+        return turn.ask("Symptoms")  # Safety first, before anything about batches.
     if symptoms != "no":
-        turn.attrs["urgency"] = "high"
-        sick = symptoms == "yes"
-        summary = "Someone got sick after eating the product." if sick else "Caller is not sure if someone got sick."
-        open_case(turn, summary, illness=sick)
-        return turn.transfer(summary, turn.text("recall_sick" if sick else "recall_unsure"))
+        return report_illness(turn, symptoms)
 
+    turn.attrs["illness"] = "no"
     said = digits_of(turn.slot("BatchCode"))[-4:]
-    batches = recalled_batches()
-    if said in batches:
-        turn.attrs["batchId"] = batches[said]["batchId"]
-    elif said:
-        if turn.attr("batchId"):
+    # Once a case is open, the batch at home has been dealt with on this call.
+    home = None if turn.attr("caseId") else home_batch(turn)
+    advice = []
+    if said and said not in recalled_batches():
+        advice.append(turn.text("recall_clear", digits=" ".join(said)))
+        if not home:
             turn.attrs["batchId"] = NONE
-        turn.attrs["assistantSummary"] = f"Batch {said} is not part of the recall. No one is sick."
-        return turn.answered(turn.text("recall_clear", digits=" ".join(said)))
+            turn.attrs["assistantSummary"] = f"Batch {said} is not part of the recall. No one is sick."
+            return turn.answered(*advice)
 
-    if turn.attr("batchId"):
-        digits = digits_of(turn.attr("batchId"))[-4:]
-        batch = batches.get(digits) or {}
-        severity = "moderate" if batch.get("severity") == "moderate" else "high"
-        reason = batch.get("reasonEs" if turn.language == "es" else "reason") or "safety"
-        summary = f"Has recalled batch {turn.attr('batchId')} ({severity} severity). No one is sick."
-        advice = turn.text(f"recall_{severity}", digits=" ".join(digits), reason=reason.lower())
+    # The caller may read out one batch and have another. Go by the worse one.
+    known = [batch for batch in (recalled_batches().get(said), home) if batch]
+    batch = min(known, key=lambda b: b["severity"] != "high", default=None)
+    if batch:
+        save_batch(turn, batch)
+        severity = batch["severity"]
+        summary = f"Has recalled batch {batch['batchId']} ({severity} severity). No one is sick."
+        advice.append(turn.text(f"recall_{severity}", **describe(turn, batch)))
     elif batch_unknown:
+        severity = "unknown"
         summary = "May have a recalled bag, could not read the batch number. No one is sick."
-        advice = turn.text("recall_unknown_batch")
+        advice.append(turn.text("recall_unknown_batch"))
     else:
         return turn.ask("BatchCode")
 
     case = open_case(turn, summary)
-    if not case or turn.attrs["urgency"] == "high":
-        return turn.transfer(summary, advice, turn.text("recall_transfer"))
+    if not case:
+        return turn.transfer(summary, *advice, turn.text("recall_transfer"))
     turn.attrs["assistantSummary"] = summary
-    return turn.answered(advice, case.get("spokenSummary"))
+    advice.append(case.get("spokenSummary"))
+    if severity == "high":
+        return turn.ask("WantsPerson", *advice, turn.text("offer_person"))
+    return turn.answered(*advice)
 
 
-def open_case(turn, summary, illness=False):
+def save_batch(turn, batch):
+    if not batch:
+        return
+    turn.attrs["batchId"] = batch["batchId"]
+    if batch["batchId"] == turn.attr("homeBatch"):
+        turn.attrs["orderId"] = turn.attr("homeOrder") or NONE
+
+
+def report_illness(turn, illness):
+    """Someone is sick ("yes") or might be ("unsure"). A person takes over."""
+    turn.attrs.update(intent="recall", illness=illness, urgency="high")
+    said = digits_of(turn.slot("BatchCode"))[-4:]
+    save_batch(turn, recalled_batches().get(said) or home_batch(turn))
+    summary = "Someone got sick after eating the product." if illness == "yes" else "Not clear if someone got sick."
+    open_case(turn, summary)
+    return turn.transfer(summary, turn.text("recall_sick" if illness == "yes" else "recall_unsure"))
+
+
+def open_case(turn, summary):
     """Open a recall case. If that fails, the main flow opens one instead."""
     request = {
         **turn.caller(),
         "intent": "recall",
         "urgency": turn.attrs["urgency"],
         "summary": summary,
-        "illness": "true" if illness else "false",
+        "illness": turn.attr("illness"),
         "orderId": turn.attr("orderId"),
         "batchId": turn.attr("batchId"),
         "contactId": turn.attr("callContactId"),
@@ -310,6 +395,8 @@ def speak_to_agent(turn):
 
 
 def goodbye(turn):
+    if must_warn(turn):
+        return warn(turn)
     if not turn.attr("intent"):
         turn.attrs["intent"] = "support"
     return turn.close("resolved", turn.text("goodbye"))
@@ -317,17 +404,14 @@ def goodbye(turn):
 
 def not_understood(turn, pending):
     """The caller did not answer the question we asked, or we did not follow."""
-    if pending == "Symptoms":
-        turn.attrs["intent"] = "recall"
-        turn.attrs["urgency"] = "high"  # Never guess that everyone is fine.
-        summary = "Recall call. Could not tell if someone is sick."
-        open_case(turn, summary)
-        return turn.transfer(summary, turn.text("recall_unsure"))
+    if pending == "WantsPerson":
+        return turn.transfer(turn.attr("assistantSummary"), turn.text("recall_transfer"))
     if pending == "BatchCode":
         turn.name = "RecallReport"
         turn.slots = {
             "Symptoms": {"value": {"originalValue": "no", "interpretedValue": "no", "resolvedValues": ["no"]}},
             "BatchCode": None,
+            "WantsPerson": None,
         }
         return recall(turn, batch_unknown=True)
     if pending in ("OrderNumber", "PostalCode"):
@@ -366,7 +450,16 @@ def is_upset(turn):
 def decide(turn):
     pending = turn.attrs.get("pending")
     upset = is_upset(turn)
+    check_home(turn)
 
+    # Illness comes first, whatever intent Lex picked and whatever we asked. The
+    # exception is an answer to our own question, such as "no, nobody is sick",
+    # but not "no, but he can't breathe".
+    answered = pending == "Symptoms" and turn.slot("Symptoms") and not re.search(r"\b(but|pero)\b", turn.transcript, re.I)
+    if not answered and ILLNESS.search(turn.transcript):
+        return report_illness(turn, "yes")
+    if pending == "Symptoms" and turn.name != "RecallReport":
+        return report_illness(turn, "unsure")  # Never guess that everyone is fine.
     if turn.name not in INTENTS:
         return not_understood(turn, pending)
     turn.forget("misses")
@@ -384,7 +477,7 @@ def decide(turn):
     if pending and not turn.slot(pending):
         if turn.count("slotMisses") >= 2:
             turn.forget("slotMisses")
-            return not_understood(turn, pending)
+            return report_illness(turn, "unsure") if pending == "Symptoms" else not_understood(turn, pending)
         return turn.ask(pending)
     turn.forget("slotMisses")
     return INTENTS[turn.name](turn)
@@ -407,6 +500,7 @@ def lambda_handler(event, _context=None):
                 "action": response["sessionState"]["dialogAction"],
                 "outcome": turn.attrs["assistantOutcome"],
                 "urgency": turn.attrs["urgency"],
+                "illness": turn.attrs["illness"],
             }
         )
     )
