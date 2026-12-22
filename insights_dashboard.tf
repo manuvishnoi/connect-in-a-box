@@ -44,26 +44,17 @@ locals {
           stat                 = "Sum"
           period               = 60
           setPeriodToTimeRange = true
-          metrics = concat([
+          metrics = [
             for tile in [
-              { metric = "SafetyReports", label = "May be sick", color = "#b3261e" },
-              { metric = "UpsetCallers", label = "Upset callers", color = "#b35c00" },
-              { metric = "ManagerRequests", label = "Asked for a manager", color = "#b35c00" },
-              { metric = "Recovered", label = "Calmed down", color = "#1d6b36" },
-              { metric = "Abandoned", label = "Hung up waiting", color = "#5b6b7f" },
-              { metric = "FollowUpsNeeded", label = "Call back today", color = "#b35c00" },
-              ] : [{
-                expression = "SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"${tile.metric}\"', 'Sum', 60))"
-                id         = lower(tile.metric)
-                label      = tile.label
-                color      = tile.color
-            }]
-            ], [[{
-              expression = "100 * SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"SelfServed\"', 'Sum', 60)) / SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"Ended\"', 'Sum', 60))"
-              id         = "assistantshare"
-              label      = "Resolved by the assistant, %"
-              color      = "#2374ab"
-          }]])
+              { metric = "SafetyReports", label = "May be sick", color = "#b3261e", stat = "Sum" },
+              { metric = "UpsetCallers", label = "Upset callers", color = "#b35c00", stat = "Sum" },
+              { metric = "ManagerRequests", label = "Asked for a manager", color = "#b35c00", stat = "Sum" },
+              { metric = "Recovered", label = "Calmed down", color = "#1d6b36", stat = "Sum" },
+              { metric = "Abandoned", label = "Hung up waiting", color = "#5b6b7f", stat = "Sum" },
+              { metric = "FollowUpsNeeded", label = "Call back today", color = "#b35c00", stat = "Sum" },
+              { metric = "AssistantShare", label = "Resolved by the assistant, %", color = "#2374ab", stat = "Average" },
+            ] : [local.insights_namespace, tile.metric, { label = tile.label, color = tile.color, stat = tile.stat }]
+          ]
         }
       },
       {

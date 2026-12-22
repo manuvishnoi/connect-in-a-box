@@ -29,23 +29,26 @@ run "routing" {
   }
 
   assert {
-    condition = alltrue([
-      for profile in local.routing_profiles : contains(keys(profile.queues), profile.default) && length(profile.queues) <= 10
-    ])
-    error_message = "Each routing profile must serve its default outbound queue, and at most 10 queues."
+    condition     = length(aws_connect_routing_profile.routing.queue_configs) == 8
+    error_message = "The demo agent must take every queue."
   }
 
   assert {
-    condition = alltrue([
-      for key in keys(local.routing_queues) : anytrue([
-        for name, profile in local.routing_profiles : contains(keys(profile.queues), key) if name != "Crunch Demo Agent"
-      ])
-    ])
-    error_message = "Every queue needs a team that serves it."
+    condition     = length(aws_connect_phone_number.routing) == 0
+    error_message = "No phone number may be claimed unless routing_phone_number is true."
+  }
+}
+
+run "routing_phone_number" {
+  command = plan
+
+  variables {
+    routing_phone_number        = true
+    routing_phone_number_linked = false
   }
 
   assert {
-    condition     = local.routing_queues["recall"].hours == "Crunch Always Open" && local.routing_queues["vip_es"].hours == "Crunch Always Open"
-    error_message = "Recall and VIP must never close."
+    condition     = length(aws_connect_phone_number.routing) == 1 && length(aws_connect_phone_number_contact_flow_association.routing) == 0
+    error_message = "An unlinked number must be kept, but not reach the flow."
   }
 }

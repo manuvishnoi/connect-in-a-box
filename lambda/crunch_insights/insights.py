@@ -238,7 +238,7 @@ def metric_line(when, queue, metrics):
                 "CloudWatchMetrics": [
                     {
                         "Namespace": METRIC_NAMESPACE,
-                        "Dimensions": [["Queue"]],
+                        "Dimensions": [["Queue"], []],  # Per queue, and for all calls.
                         "Metrics": [
                             {"Name": name, "Unit": "Seconds" if name.endswith("Seconds") else "Count"}
                             for name in metrics
@@ -319,7 +319,9 @@ class Insights:
             if wait is not None:
                 metrics["WaitSeconds"] = wait
         elif stage == "ended":
-            metrics = {self.outcome(old, detail, attributes): 1, "Ended": 1}
+            outcome = self.outcome(old, detail, attributes)
+            # The average of these is the percentage that the assistant resolved.
+            metrics = {outcome: 1, "AssistantShare": 100 if outcome == "SelfServed" else 0}
         if metrics:
             self.emit(metric_line(when, queue, metrics))
         # Checked again when an agent answers, in case the first look failed.

@@ -9,21 +9,21 @@ Terraform for an Amazon Connect contact center, with a demo to show on it: Crunc
 - Any users you define. There are none by default.
 - The [Crunch Co. demo](#the-crunch-co-demo): call flows, queues, a voice assistant, customer data, and a supervisor dashboard.
 
-It does not claim a phone number.
+It does not claim a phone number unless you [ask it to](#set-up-the-demo).
 
 ## The Crunch Co. demo
 
 ```mermaid
 flowchart TD
     caller([Caller]) --> main["Main flow<br>recognizes the caller, picks a language"]
-    main <--> data[("Customer data<br>customers, orders, recalls, cases")]
+    main <--> data["Customer data<br>customers, orders, recalls, cases"]
     main --> assistant["Voice assistant<br>finds out what they need"]
     assistant <--> data
     assistant -->|answered| done([Call ends])
     assistant -->|needs a person| route["Routing flow<br>picks queue and priority"]
     main -.->|assistant fails| keypad[Keypad menu] --> route
     route --> queues["Orders, Support, VIP, Recall<br>each in English and Spanish"]
-    route -.->|closed or busy| callback([Callback])
+    route -.->|nobody free| callback([Callback])
     queues --> agent["Agent<br>sees who is calling and why"]
     agent -.->|call events and Contact Lens| supervisor["Supervisor<br>live dashboard and alerts"]
 ```
@@ -32,7 +32,7 @@ flowchart TD
 | --- | --- | --- |
 | Call routing: flows, queues, callbacks, hold messages | [crunch-routing.md](docs/crunch-routing.md) | `routing*.tf`, `modules/flow-json/` |
 | AI voice assistant | [assistant.md](docs/assistant.md) | `assistant*.tf`, `assistant/` |
-| Customer data and the agent's screen | [crunch-customer-data.md](docs/crunch-customer-data.md) | `customer_*.tf`, `lambda/crunch-customer/`, `data/` |
+| Customer data and the agent's screen | [crunch-customer-data.md](docs/crunch-customer-data.md) | `customer_*.tf`, `lambda/crunch-customer/` |
 | Supervisor view: recordings, alerts, dashboard | [crunch-insights.md](docs/crunch-insights.md) | `insights*.tf`, `lambda/crunch_insights/` |
 | Presenter's script | [crunch-demo-script.md](docs/crunch-demo-script.md) | `demo/recall-surge/` |
 
@@ -48,17 +48,23 @@ The pieces share information through contact attributes, which are listed in [cr
    crunch_demo_callers = { "+1XXXXXXXXXX" = "C1001" }
    ```
 
-4. Claim a phone number in Amazon Connect and set its flow to `Crunch Main Inbound`. AWS charges for each claimed number.
-5. Set `routing_caller_id_number_id` to that number's ID, so that callbacks can be dialed.
-6. Run `terraform plan`, then `terraform apply`.
+4. Claim a US phone number for the demo. AWS charges for it every day, and calls and callbacks need one.
+
+   ```hcl
+   routing_phone_number = true
+   ```
+
+5. Run `terraform plan`, then `terraform apply`. The number to call is in the output `routing_phone_number`.
 
 If the plan cannot find the hold music, set `routing_hold_music` to the name of a prompt in your instance, or to `null`.
 
 The first apply is also the first time Amazon Connect checks the flows, the agent's screen, and the Contact Lens rules. Afterwards, make one call in each language before you show the demo.
 
+Between demos, set `routing_phone_number_linked = false` and apply, so that nobody can run up call charges. Don't set `routing_phone_number` back to `false` for this: that releases the number, and you may not get it back.
+
 ## Before you start
 
-- Terraform 1.5 or later.
+- Terraform 1.7 or later.
 - An AWS account, with credentials that Terraform can find, such as an AWS profile or environment variables. They need permission to manage Amazon Connect and its service-linked role, and what the demo uses: Lambda, Lex, DynamoDB, CloudFormation, CloudWatch, EventBridge, IAM, KMS, and S3.
 
 ## Create the instance
@@ -157,14 +163,15 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `identity_management_type` | `CONNECT_MANAGED` | `CONNECT_MANAGED` or `SAML`; cannot be changed after creation |
 | `inbound_calls_enabled` | `true` | Accept incoming calls |
 | `outbound_calls_enabled` | `true` | Make outgoing calls |
-| `contact_flow_logs_enabled` | `true` | Enable flow logs in CloudWatch |
+| `contact_flow_logs_enabled` | `true` | Allow flow logs in CloudWatch. The demo's flows write them only if `routing_flow_logs` is `true`. |
 | `contact_lens_enabled` | `true` | Make Contact Lens available |
 | `security_profiles` | the three profiles above | Security profiles to create |
 | `users` | none | Users to create |
 | `user_passwords` | none | Initial passwords; keep them in `passwords.auto.tfvars` |
 | `crunch_demo_callers` | none | Real phone numbers that play a demo customer; keep them in `terraform.tfvars` |
-| `routing_caller_id_number_id` | none | ID of the claimed number that callbacks are dialed from |
-| `routing_busy_queue_size` | `3` | Waiting contacts before new callers are offered a callback |
+| `routing_phone_number` | `false` | Claim a US phone number, which starts a daily charge |
+| `routing_phone_number_linked` | `true` | Let calls to that number reach the demo |
+| `routing_flow_logs` | `false` | Log each step of a call, including names and phone numbers, for troubleshooting |
 | `routing_hold_music` | `Music_Pop_ThisAndThatIsLife_Inst.wav` | Prompt played on hold, or `null` for spoken messages only |
 | `recording_retention_days` | `30` | Days before recordings and transcripts are deleted |
 | `recording_bucket_force_destroy` | `true` | Lets `terraform destroy` delete the recordings |
@@ -182,7 +189,7 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `access_url` | Sign-in URL |
 | `security_profile_ids` | IDs of the security profiles Terraform created |
 | `user_ids` | IDs of the users Terraform created |
-| `routing_main_flow_id` | ID of the main flow, which a phone number points at |
+| `routing_phone_number` | Number to call for the demo, if one is claimed |
 | `routing_queue_ids` | IDs of the demo's queues |
 | `assistant_flow_module_id` | ID of the voice assistant's flow module |
 | `assistant_bot_alias_arn` | ARN of the live alias of the Lex bot |

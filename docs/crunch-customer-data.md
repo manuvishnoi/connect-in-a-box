@@ -144,7 +144,7 @@ To change this wording, edit `screen` and `next_step` in `lambda/crunch-customer
 
 ### What it needs
 
-- **The main flow turns it on** before the call is queued, with `UpdateContactEventHooks` and the event hook `DefaultAgentUI` set to this flow's ARN.
+- **The flow `Crunch Route Call` turns it on** before the call is queued, with `UpdateContactEventHooks` and the event hook `DefaultAgentUI` set to this flow's ARN.
 - **Contact attributes:** `customerId` to find the customer, `callContactId` to reuse the call's case, and `intent`, `urgency`, and `sentiment` to describe the call. `language` is used only when the caller is unknown or a case is opened. The name and VIP level are looked up again instead of read from the attributes.
 - **Permission:** agents need `CustomViews.Access`. The default `Team Agent` and `Team Supervisor` profiles in `variables.tf` include it. If `terraform.tfvars` sets its own `security_profiles`, add it there.
 
@@ -152,7 +152,7 @@ To change this wording, edit `screen` and `next_step` in `lambda/crunch-customer
 
 | What you see | Likely cause |
 | --- | --- |
-| No screen at all | The agent lacks `CustomViews.Access`, or the main flow did not set the event hook |
+| No screen at all | The agent lacks `CustomViews.Access`, or `Crunch Route Call` did not set the event hook |
 | "Unknown caller" for a known customer | `customerId` was not saved on the call, or the screen's contact did not receive the call's attributes |
 | "Customer details did not load" | crunch-customer-lookup failed. See the log group `/aws/lambda/crunch-customer-lookup`. |
 | "The case was not opened" | crunch-create-case failed. See the log group `/aws/lambda/crunch-create-case`. |
@@ -178,7 +178,7 @@ Nobody can call from these numbers. To be recognized when you call from a real p
 crunch_demo_callers = { "+1XXXXXXXXXX" = "C1001" }
 ```
 
-Order dates are stored as days from today, so the demo does not go stale. The data is in `data/crunch-customer/`. Cases delete themselves after 30 days and keep only the last four digits of the caller's number.
+Order dates are stored as days from today, so the demo does not go stale. The data is in `lambda/crunch-customer/data/` and is packed with the functions, so a change to it takes effect at the next `terraform apply`. Only cases are kept in a database table, `crunch-cases`. Cases delete themselves after 30 days and keep only the last four digits of the caller's number.
 
 ## Tests
 

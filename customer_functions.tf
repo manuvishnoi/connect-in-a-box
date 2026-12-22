@@ -14,7 +14,7 @@ variable "crunch_demo_callers" {
 
   validation {
     condition     = alltrue([for id in values(var.crunch_demo_callers) : can(regex("^C[0-9]{4}$", id))])
-    error_message = "Each value must be a customer ID from data/crunch-customer/customers.json, such as C1001."
+    error_message = "Each value must be a customer ID from lambda/crunch-customer/data/customers.json, such as C1001."
   }
 }
 
@@ -34,44 +34,20 @@ locals {
     memory  = 512
   }
 
-  crunch_customer_tables = {
-    CUSTOMERS_TABLE = aws_dynamodb_table.crunch_customers.name
-    ORDERS_TABLE    = aws_dynamodb_table.crunch_orders.name
-    BATCHES_TABLE   = aws_dynamodb_table.crunch_batches.name
-    CASES_TABLE     = aws_dynamodb_table.crunch_cases.name
-    DEMO_CALLERS    = jsonencode(var.crunch_demo_callers)
+  crunch_customer_environment = {
+    CASES_TABLE  = aws_dynamodb_table.crunch_cases.name
+    DEMO_CALLERS = jsonencode(var.crunch_demo_callers)
   }
 
-  # What each function may do. Nothing can delete data or change the fake
-  # customers, orders, and batches.
+  # What each function may do, besides writing its own log. Order status only
+  # reads the data packed with it. Nothing can delete a case.
   crunch_customer_permissions = {
     "crunch-customer-lookup" = [
-      { actions = ["dynamodb:GetItem"], resources = [aws_dynamodb_table.crunch_customers.arn, aws_dynamodb_table.crunch_batches.arn] },
-      { actions = ["dynamodb:Query"], resources = [
-        "${aws_dynamodb_table.crunch_customers.arn}/index/byPhone",
-        "${aws_dynamodb_table.crunch_orders.arn}/index/byCustomer",
-        "${aws_dynamodb_table.crunch_cases.arn}/index/byCustomer",
-      ] },
+      { actions = ["dynamodb:Query"], resources = ["${aws_dynamodb_table.crunch_cases.arn}/index/byCustomer"] },
     ]
-    "crunch-order-status" = [
-      { actions = ["dynamodb:GetItem"], resources = [
-        aws_dynamodb_table.crunch_customers.arn,
-        aws_dynamodb_table.crunch_orders.arn,
-        aws_dynamodb_table.crunch_batches.arn,
-      ] },
-      { actions = ["dynamodb:Query"], resources = [
-        "${aws_dynamodb_table.crunch_customers.arn}/index/byPhone",
-        "${aws_dynamodb_table.crunch_orders.arn}/index/byCustomer",
-      ] },
-    ]
+    "crunch-order-status" = []
     "crunch-create-case" = [
-      { actions = ["dynamodb:GetItem"], resources = [
-        aws_dynamodb_table.crunch_customers.arn,
-        aws_dynamodb_table.crunch_batches.arn,
-        aws_dynamodb_table.crunch_cases.arn,
-      ] },
-      { actions = ["dynamodb:Query"], resources = ["${aws_dynamodb_table.crunch_customers.arn}/index/byPhone"] },
-      { actions = ["dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [aws_dynamodb_table.crunch_cases.arn] },
+      { actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [aws_dynamodb_table.crunch_cases.arn] },
     ]
   }
 
@@ -146,7 +122,7 @@ resource "aws_lambda_function" "crunch_customer_lookup" {
   memory_size      = local.crunch_customer_function_defaults.memory
 
   environment {
-    variables = local.crunch_customer_tables
+    variables = local.crunch_customer_environment
   }
 
   depends_on = [aws_cloudwatch_log_group.crunch_customer, aws_iam_role_policy.crunch_customer]
@@ -165,7 +141,7 @@ resource "aws_lambda_function" "crunch_order_status" {
   memory_size      = local.crunch_customer_function_defaults.memory
 
   environment {
-    variables = local.crunch_customer_tables
+    variables = local.crunch_customer_environment
   }
 
   depends_on = [aws_cloudwatch_log_group.crunch_customer, aws_iam_role_policy.crunch_customer]
@@ -184,7 +160,7 @@ resource "aws_lambda_function" "crunch_create_case" {
   memory_size      = local.crunch_customer_function_defaults.memory
 
   environment {
-    variables = local.crunch_customer_tables
+    variables = local.crunch_customer_environment
   }
 
   depends_on = [aws_cloudwatch_log_group.crunch_customer, aws_iam_role_policy.crunch_customer]

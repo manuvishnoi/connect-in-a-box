@@ -1,4 +1,4 @@
-"""Runs the three functions against a simulated DynamoDB with the demo data.
+"""Runs the three functions with the demo data and a simulated table for cases.
 
 uv run --python 3.14 --with pytest --with 'moto[dynamodb]' --with boto3 pytest tests
 """
@@ -14,34 +14,12 @@ import pytest
 from moto import mock_aws
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data" / "crunch-customer"
+DATA = ROOT / "lambda" / "crunch-customer" / "data"
 sys.path.insert(0, str(ROOT / "lambda" / "crunch-customer"))
 
 
 def load(name):
     return json.loads((DATA / f"{name}.json").read_text())
-
-
-def make_table(client, name, key, index=None, range_key=None, range_type="S"):
-    attributes = [{"AttributeName": key, "AttributeType": "S"}]
-    extra = {}
-    if index:
-        index_name, index_key = index
-        attributes.append({"AttributeName": index_key, "AttributeType": "S"})
-        schema = [{"AttributeName": index_key, "KeyType": "HASH"}]
-        if range_key:
-            attributes.append({"AttributeName": range_key, "AttributeType": range_type})
-            schema.append({"AttributeName": range_key, "KeyType": "RANGE"})
-        extra["GlobalSecondaryIndexes"] = [
-            {"IndexName": index_name, "KeySchema": schema, "Projection": {"ProjectionType": "ALL"}}
-        ]
-    client.create_table(
-        TableName=name,
-        BillingMode="PAY_PER_REQUEST",
-        AttributeDefinitions=attributes,
-        KeySchema=[{"AttributeName": key, "KeyType": "HASH"}],
-        **extra,
-    )
 
 
 @pytest.fixture
@@ -50,22 +28,29 @@ def functions(monkeypatch):
         "AWS_DEFAULT_REGION": "us-east-1",
         "AWS_ACCESS_KEY_ID": "testing",
         "AWS_SECRET_ACCESS_KEY": "testing",
-        "CUSTOMERS_TABLE": "customers",
-        "ORDERS_TABLE": "orders",
-        "BATCHES_TABLE": "batches",
         "CASES_TABLE": "cases",
         "DEMO_CALLERS": '{"+12025550199": "C1004"}',
     }.items():
         monkeypatch.setenv(name, value)
     with mock_aws():
-        client = boto3.client("dynamodb")
-        make_table(client, "customers", "customerId", ("byPhone", "phone"))
-        make_table(client, "orders", "orderId", ("byCustomer", "customerId"), "orderedDaysAgo", "N")
-        make_table(client, "batches", "batchId")
-        make_table(client, "cases", "caseId", ("byCustomer", "customerId"), "createdAt")
-        for name in ("customers", "orders", "batches"):
-            for item in load(name):
-                boto3.resource("dynamodb").Table(name).put_item(Item=item)
+        boto3.client("dynamodb").create_table(
+            TableName="cases",
+            BillingMode="PAY_PER_REQUEST",
+            AttributeDefinitions=[
+                {"AttributeName": name, "AttributeType": "S"} for name in ("caseId", "customerId", "createdAt")
+            ],
+            KeySchema=[{"AttributeName": "caseId", "KeyType": "HASH"}],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "byCustomer",
+                    "KeySchema": [
+                        {"AttributeName": "customerId", "KeyType": "HASH"},
+                        {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                }
+            ],
+        )
         for name in ("common", "customer_lookup", "order_status", "create_case"):
             sys.modules.pop(name, None)
         yield {

@@ -27,7 +27,7 @@ def handler(event, context):
     if not order:
         return empty(reason, language)
 
-    batch = common.get_batch(order.get("batchId"))
+    batch = common.BATCHES.get(order["batchId"])
     due = common.day(order["dueInDays"])
     return {
         "found": "true",
@@ -62,14 +62,14 @@ def find_order(request, customer):
     if not customer and not postal_code:
         return None, "verify_needed"
 
-    order = common.table("orders").get_item(Key={"orderId": order_id}).get("Item")
+    order = common.ORDERS.get(order_id)
     if not order:
         return None, "not_found"
     if customer and customer["customerId"] == order["customerId"]:
         return order, "ok"
     if postal_code:
-        owner = common.get_customer(order["customerId"])
-        if owner and owner["postalCode"] == postal_code:
+        owner = common.CUSTOMERS[order["customerId"]]
+        if owner["postalCode"] == postal_code:
             return order, "ok"
     return None, "not_found"
 

@@ -16,7 +16,7 @@ locals {
   )
 
   routing_profile_ids = merge(
-    { for name, profile in aws_connect_routing_profile.routing : name => profile.routing_profile_id },
+    { (aws_connect_routing_profile.routing.name) = aws_connect_routing_profile.routing.routing_profile_id },
     { for name, profile in data.aws_connect_routing_profile.existing : name => profile.routing_profile_id }
   )
 }
@@ -44,10 +44,10 @@ data "aws_connect_security_profile" "existing" {
 }
 
 data "aws_connect_routing_profile" "existing" {
-  # Leaves out the profiles that Terraform creates in routing.tf.
+  # Leaves out the profile that Terraform creates in routing.tf.
   for_each = setsubtract(
     toset([for user in var.users : user.routing_profile]),
-    keys(local.routing_profiles)
+    [aws_connect_routing_profile.routing.name]
   )
 
   instance_id = aws_connect_instance.this.id

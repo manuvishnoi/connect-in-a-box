@@ -88,7 +88,7 @@ function show(t){
   $("clock").textContent=time(at);
   const m=S.moments.filter(m=>m.at<=at).pop();
   $("moment").textContent=`${m.who}: ${m.text}`;
-  $("totals").innerHTML=tiles.map(([k,l])=>`<div><dt>${l}</dt><dd>${k==="share"?`${Math.round(100*(f.totals.SelfServed||0)/(f.totals.Ended||1))}%`:f.totals[k]||0}</dd></div>`).join("");
+  $("totals").innerHTML=tiles.map(([k,l])=>`<div><dt>${l}</dt><dd>${k==="share"?`${Math.round(100*(f.totals.SelfServed||0)/(["Handled","SelfServed","Abandoned","CallbackBooked","LeftEarly"].reduce((n,o)=>n+(f.totals[o]||0),0)||1))}%`:f.totals[k]||0}</dd></div>`).join("");
   $("board").innerHTML=f.board;
   $("board").querySelector(".cc").classList.toggle("dark",isDark());
   const said=S.calls.flatMap(c=>c.lines.filter(l=>l[0]<=at&&at<=c.end+20).map(l=>({c,l}))).sort((a,b)=>a.l[0]-b.l[0]).pop();

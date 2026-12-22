@@ -73,16 +73,11 @@ def known_customer(customer):
 
 def worst_recall(orders):
     """The order with the most severe recalled batch. Newer orders win ties."""
-    batches = {}
-    recalled = []
-    for order in orders:
-        batch_id = order.get("batchId")
-        if not batch_id:
-            continue
-        if batch_id not in batches:
-            batches[batch_id] = common.get_batch(batch_id)
-        if batches[batch_id]:
-            recalled.append((order, batches[batch_id]))
+    recalled = [
+        (order, common.BATCHES[order["batchId"]])
+        for order in orders
+        if order["batchId"] in common.BATCHES
+    ]
     if not recalled:
         return None, None
     return min(recalled, key=lambda pair: SEVERITY_ORDER.get(pair[1]["severity"], 9))
@@ -101,7 +96,7 @@ def recall_fields(order, batch):
 
 
 def open_case(customer_id):
-    cases = common.table("cases").query(
+    cases = common.cases_table().query(
         IndexName="byCustomer",
         KeyConditionExpression=Key("customerId").eq(customer_id),
         ScanIndexForward=False,
