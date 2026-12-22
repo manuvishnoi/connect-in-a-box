@@ -65,7 +65,7 @@ class FakeConnect:
 
     def describe_user(self, InstanceId, UserId):
         self._check()
-        return {"User": {"Username": "pringlesAgentFirst"}}
+        return {"User": {"Username": "sampleAgent"}}
 
     def get_contact_attributes(self, InstanceId, InitialContactId):
         self._check()
@@ -78,13 +78,8 @@ class FakeConnect:
 
 class Harness(unittest.TestCase):
     def setUp(self):
-        self.sent, self.metrics, self.store = [], [], play.MemoryStore()
-        self.app = insights.Insights(
-            self.store,
-            lambda *message: self.sent.append(message),
-            lambda line: self.metrics.append(json.loads(line)),
-            contact_url=lambda contact_id: f"https://example/{contact_id}",
-        )
+        self.metrics, self.store = [], play.MemoryStore()
+        self.app = insights.Insights(self.store, lambda line: self.metrics.append(json.loads(line)))
         self.connect = FakeConnect({"c1": {"customerName": "Diego Marín", "vipTier": "none", "language": "es", "intent": "recall"}})
 
     def run_events(self, *events):
@@ -109,7 +104,7 @@ class ContactEvents(Harness):
         )
         row = self.store.get("c1")
         self.assertEqual((row["queue"], row["queueName"], row["waitSeconds"]), ("Recall", "Recall ES", 30))
-        self.assertEqual((row["customerName"], row["agent"]), ("Diego Marín", "pringlesAgentFirst"))
+        self.assertEqual((row["customerName"], row["agent"]), ("Diego Marín", "sampleAgent"))
         self.assertEqual(self.metric_names(), ["Queued", "Answered", "Handled"])
         self.assertTrue(all(m["Queue"] == "Recall" for m in self.metrics))
 
@@ -146,25 +141,25 @@ class ContactEvents(Harness):
         self.connect.broken = True
         self.run_events(event("QUEUED", 10, **self.queue), rule("SAFETY_REPORT", 20))
         self.assertEqual(self.store.get("c1")["stage"], "queued")
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.store.get("c1")["lastAlert"], "Possible illness reported")
 
 
 class Alerts(Harness):
     def test_safety_report(self):
         self.run_events(event("CONNECTED_TO_AGENT", 40, **self.queue, **self.agent), rule("SAFETY_REPORT", 50), rule("SAFETY_REPORT", 55))
-        self.assertEqual(len(self.sent), 1)
-        subject, message, level = self.sent[0]
-        self.assertEqual((subject, level), ("Possible illness reported: Diego Marin", "critical"))
-        self.assertIn("Diego Marín", message)
-        self.assertIn("https://example/c1", message)
-        self.assertEqual(self.store.get("c1")["urgency"], "high")
+        row = self.store.get("c1")
+        self.assertEqual((row["lastAlert"], row["lastAlertLevel"]), ("Possible illness reported", "critical"))
+        self.assertEqual((row["customerName"], row["urgency"]), ("Diego Marín", "high"))
+        self.assertEqual(self.metric_names().count("SafetyReports"), 1)
         self.assertEqual(self.connect.updates, [("c1", {"sentiment": "negative"})])
 
     def test_illness_told_to_the_assistant_alerts_and_counts_once(self):
         self.connect.found["c1"]["urgency"] = "high"
         answered = event("CONNECTED_TO_AGENT", 40, **self.queue, **self.agent)
-        self.run_events(event("QUEUED", 10, **self.queue), answered, rule("SAFETY_REPORT", 50))
-        self.assertEqual([subject for subject, *_ in self.sent], ["Someone may be sick: Diego Marin", "Possible illness reported: Diego Marin"])
+        self.run_events(event("QUEUED", 10, **self.queue), answered)
+        self.assertEqual(self.store.get("c1")["lastAlert"], "Someone may be sick")
+        self.run_events(rule("SAFETY_REPORT", 50))
+        self.assertEqual(self.store.get("c1")["lastAlert"], "Possible illness reported")
         self.assertEqual(self.metric_names().count("SafetyReports"), 1)
 
     def test_calmer_only_counts_after_upset(self):
@@ -172,7 +167,6 @@ class Alerts(Harness):
         self.assertEqual(self.metrics, [])
         self.run_events(rule("UPSET_CALLER", 20), rule("CALLER_CALMER", 90))
         self.assertEqual(self.metric_names(), ["UpsetCallers", "Recovered"])
-        self.assertEqual(len(self.sent), 1)
         self.assertEqual(self.connect.updates[-1], ("c1", {"sentiment": "positive"}))
 
 
@@ -270,7 +264,7 @@ class RealTable(unittest.TestCase):
             )
             stores = [play.MemoryStore(), insights.TableStore(table)]
             for store in stores:
-                app = insights.Insights(store, lambda *message: None, lambda line: None)
+                app = insights.Insights(store, lambda line: None)
                 for _, item in events + events[-3:]:
                     app.handle(item, insights.DemoDirectory(item["detail"]["demo"]))
             memory, real = ({r["contactId"]: r for r in store.all()} for store in stores)

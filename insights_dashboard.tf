@@ -1,4 +1,4 @@
-# Supervisor view, part 4: the live dashboard and its alarms.
+# Supervisor view, part 4: the live dashboard and the recall surge alarm.
 
 locals {
   insights_namespace    = "CrunchCo/Insights"
@@ -44,33 +44,33 @@ locals {
           stat                 = "Sum"
           period               = 60
           setPeriodToTimeRange = true
-          metrics = [
+          metrics = concat([
             for tile in [
               { metric = "SafetyReports", label = "May be sick", color = "#b3261e" },
               { metric = "UpsetCallers", label = "Upset callers", color = "#b35c00" },
               { metric = "ManagerRequests", label = "Asked for a manager", color = "#b35c00" },
               { metric = "Recovered", label = "Calmed down", color = "#1d6b36" },
               { metric = "Abandoned", label = "Hung up waiting", color = "#5b6b7f" },
-              { metric = "SelfServed", label = "Handled by the assistant", color = "#2374ab" },
-              { metric = "LeftEarly", label = "Left before a queue", color = "#5b6b7f" },
+              { metric = "FollowUpsNeeded", label = "Call back today", color = "#b35c00" },
               ] : [{
                 expression = "SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"${tile.metric}\"', 'Sum', 60))"
                 id         = lower(tile.metric)
                 label      = tile.label
                 color      = tile.color
             }]
-          ]
+            ], [[{
+              expression = "100 * SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"SelfServed\"', 'Sum', 60)) / SUM(SEARCH('{${local.insights_namespace},Queue} MetricName=\"Ended\"', 'Sum', 60))"
+              id         = "assistantshare"
+              label      = "Resolved by the assistant, %"
+              color      = "#2374ab"
+          }]])
         }
       },
       {
         type = "alarm", x = 18, y = 13, width = 6, height = 4
         properties = {
-          title = "Alarms"
-          alarms = [
-            aws_cloudwatch_metric_alarm.recall_surge.arn,
-            aws_cloudwatch_metric_alarm.safety_report.arn,
-            aws_cloudwatch_metric_alarm.insights_errors.arn,
-          ]
+          title  = "Recall surge"
+          alarms = [aws_cloudwatch_metric_alarm.recall_surge.arn]
         }
       },
       {
@@ -91,12 +91,13 @@ locals {
       {
         type = "metric", x = 12, y = 17, width = 12, height = 6
         properties = {
-          title  = "Average wait before an agent answers, in seconds"
-          region = var.aws_region
-          view   = "timeSeries"
-          stat   = "Average"
-          period = 60
-          yAxis  = { left = { min = 0 } }
+          title       = "Average wait before an agent answers, in seconds"
+          region      = var.aws_region
+          view        = "timeSeries"
+          stat        = "Average"
+          period      = 60
+          yAxis       = { left = { min = 0 } }
+          annotations = { horizontal = [{ value = 120, label = "Goal: under 2 minutes", color = "#b3261e" }] }
           metrics = [
             for group in local.insights_queue_groups :
             [local.insights_namespace, "WaitSeconds", "Queue", group, { label = group, color = local.insights_queue_colors[group] }]
@@ -154,55 +155,4 @@ resource "aws_cloudwatch_metric_alarm" "recall_surge" {
   threshold           = var.recall_surge_calls
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.supervisor_alerts.arn]
-  ok_actions          = [aws_sns_topic.supervisor_alerts.arn]
-}
-
-resource "aws_cloudwatch_metric_alarm" "safety_report" {
-  alarm_name          = "crunch-safety-report"
-  alarm_description   = "A caller may have said someone is sick in the last 5 minutes."
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  evaluation_periods  = 1
-  threshold           = 1
-  treat_missing_data  = "notBreaching"
-
-  # The function already sends an alert that names the caller, so this alarm
-  # only changes color on the dashboard.
-  metric_query {
-    id          = "total"
-    expression  = "SUM(METRICS())"
-    label       = "May be sick"
-    return_data = true
-  }
-
-  dynamic "metric_query" {
-    for_each = concat(local.insights_queue_groups, ["Assistant"])
-
-    content {
-      id = "q${metric_query.key}"
-
-      metric {
-        namespace   = local.insights_namespace
-        metric_name = "SafetyReports"
-        dimensions  = { Queue = metric_query.value }
-        period      = 300
-        stat        = "Sum"
-      }
-    }
-  }
-}
-
-resource "aws_cloudwatch_metric_alarm" "insights_errors" {
-  alarm_name          = "crunch-insights-errors"
-  alarm_description   = "The function behind this dashboard is failing, so it may be missing calls."
-  namespace           = "AWS/Lambda"
-  metric_name         = "Errors"
-  dimensions          = { FunctionName = aws_lambda_function.insights.function_name }
-  statistic           = "Sum"
-  period              = 300
-  evaluation_periods  = 1
-  threshold           = 1
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.supervisor_alerts.arn]
 }

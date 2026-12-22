@@ -78,7 +78,7 @@ resource "aws_cloudwatch_log_group" "insights" {
   retention_in_days = 14
 }
 
-# Follows calls and raises alerts.
+# Follows calls and flags the ones that need help.
 resource "aws_iam_role" "insights" {
   name               = "crunch-live-insights"
   assume_role_policy = data.aws_iam_policy_document.insights_assume.json
@@ -113,12 +113,6 @@ data "aws_iam_policy_document" "insights" {
   }
 
   statement {
-    sid       = "SendAlerts"
-    actions   = ["sns:Publish"]
-    resources = [aws_sns_topic.supervisor_alerts.arn]
-  }
-
-  statement {
     sid       = "UseKey"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.insights.arn]
@@ -133,7 +127,7 @@ resource "aws_iam_role_policy" "insights" {
 
 resource "aws_lambda_function" "insights" {
   function_name    = "crunch-live-insights"
-  description      = "Follows live calls and alerts supervisors about callers who need help"
+  description      = "Follows live calls and flags callers who need help"
   role             = aws_iam_role.insights.arn
   runtime          = "python3.14"
   architectures    = ["arm64"]
@@ -145,10 +139,8 @@ resource "aws_lambda_function" "insights" {
 
   environment {
     variables = {
-      ALERT_TOPIC_ARN = aws_sns_topic.supervisor_alerts.arn
-      CONNECT_URL     = local.insights_connect_url
-      INSTANCE_ID     = aws_connect_instance.this.id
-      TABLE_NAME      = aws_dynamodb_table.live_contacts.name
+      INSTANCE_ID = aws_connect_instance.this.id
+      TABLE_NAME  = aws_dynamodb_table.live_contacts.name
     }
   }
 

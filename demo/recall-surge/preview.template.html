@@ -64,7 +64,7 @@ const S=/*STORY*/null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const time=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;
-const tiles=[["SafetyReports","May be sick"],["UpsetCallers","Upset callers"],["Recovered","Calmed down"],["Abandoned","Hung up waiting"],["SelfServed","Handled by the assistant"],["LeftEarly","Left before a queue"],["Handled","Handled by agents"]];
+const tiles=[["SafetyReports","May be sick"],["UpsetCallers","Upset callers"],["Recovered","Calmed down"],["Abandoned","Hung up waiting"],["FollowUpsNeeded","Call back today"],["Handled","Handled by agents"],["share","Resolved by the assistant"]];
 const peak=Math.max(...S.frames.map(f=>f.waiting));
 let at=310,timer=null;
 $("seek").max=S.ends;
@@ -88,14 +88,14 @@ function show(t){
   $("clock").textContent=time(at);
   const m=S.moments.filter(m=>m.at<=at).pop();
   $("moment").textContent=`${m.who}: ${m.text}`;
-  $("totals").innerHTML=tiles.map(([k,l])=>`<div><dt>${l}</dt><dd>${f.totals[k]||0}</dd></div>`).join("");
+  $("totals").innerHTML=tiles.map(([k,l])=>`<div><dt>${l}</dt><dd>${k==="share"?`${Math.round(100*(f.totals.SelfServed||0)/(f.totals.Ended||1))}%`:f.totals[k]||0}</dd></div>`).join("");
   $("board").innerHTML=f.board;
   $("board").querySelector(".cc").classList.toggle("dark",isDark());
   const said=S.calls.flatMap(c=>c.lines.filter(l=>l[0]<=at&&at<=c.end+20).map(l=>({c,l}))).sort((a,b)=>a.l[0]-b.l[0]).pop();
   $("who").textContent=said?`${said.c.name}${said.c.agent&&said.c.lines.some(l=>l[1]===said.c.agent&&l[0]<=at)?` with ${said.c.agent}`:" with the assistant"}. ${said.c.summary}`:"";
   $("lines").innerHTML=said?said.c.lines.filter(l=>l[0]<=at).slice(-5).map(l=>`<li><b>${esc(l[1])} <small>${time(l[0])}</small></b>${esc(l[2])}</li>`).join(""):`<li class="empty">No call to listen to at this moment.</li>`;
   const a=S.alerts.filter(a=>a.at<=at).reverse();
-  $("alerts").innerHTML=a.length?a.map(a=>`<li><b>${esc(a.subject)} <small>${time(a.at)}</small></b><small>${esc(a.message.split("What to do: ")[1].split("\n")[0])}</small></li>`).join(""):`<li class="empty">Nothing needs attention yet.</li>`;
+  $("alerts").innerHTML=a.length?a.map(a=>`<li><b>${esc(a.subject)} <small>${time(a.at)}</small></b></li>`).join(""):`<li class="empty">Nothing needs attention yet.</li>`;
   draw();
 }
 

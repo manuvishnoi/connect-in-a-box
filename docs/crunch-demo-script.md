@@ -10,7 +10,7 @@ A snack recall floods the phone line. In 14 minutes the audience sees the surge 
 | --- | --- | --- |
 | What it shows | The full surge, with every alert, on the live dashboard | One or two callers, from greeting to agent |
 | What you need | An AWS sign-in on this computer | A phone, and someone signed in as an agent |
-| What it proves | Alerts, dashboard, metrics, alarms | The voice assistant, routing, recording, and Contact Lens |
+| What it proves | Alerts, dashboard, metrics, and the recall surge alarm | The voice assistant, routing, recording, and Contact Lens |
 
 Use both: start the simulated surge, then call in yourself while the dashboard is busy.
 
@@ -18,10 +18,12 @@ Simulated calls are events, not phone calls. They do not reach the assistant, th
 
 ## Before you start
 
-1. Open the dashboard. `terraform output supervisor_dashboard_url` prints its address. Set auto refresh to 10 seconds.
-2. The first time, CloudWatch asks for permission to run the function that draws "Callers right now". Allow it.
-3. Sign in to Amazon Connect as an agent in a second window if you plan to make real calls.
-4. Start the story:
+1. Sign in to the AWS console as a limited user, never as root, because the audience sees your screen. The user needs the AWS policy `CloudWatchReadOnlyAccess`, and permission for `lambda:InvokeFunction` on `crunch-live-widget`.
+2. Open the dashboard. `terraform output supervisor_dashboard_url` prints its address. Set auto refresh to 10 seconds.
+3. The first time, CloudWatch asks for permission to run the function that draws "Callers right now". Allow it.
+4. If you plan to make real calls, sign in to Amazon Connect as an agent in a second window, and make one warm-up call. The first call after a quiet spell may start with a few seconds of silence.
+5. Delete the cases your rehearsals opened: in the DynamoDB console, open the table `crunch-cases` and choose **Explore table items**. Otherwise they stay open for 30 days and show on the agent's screen.
+6. Start the story:
 
    ```bash
    python3 demo/recall-surge/play.py send
@@ -45,14 +47,14 @@ python3 demo/recall-surge/play.py preview preview.html
 | 2:38 | Lucía Benítez calls. | The same thing in Spanish. It knows Lucía's number, so there is no language menu. |
 | 2:40 | Maya Okafor calls. | A platinum customer asks about an order and learns it was recalled. She goes to the front of the recall line, gets angry, and is won back. |
 | 3:00 | Diego Marín calls. | A Spanish-speaking caller says his daughter had an allergic reaction. This is the call that matters most, so the supervisor is alerted while he is still in line. |
-| 4:03 | Alert: Someone may be sick: Diego Marin | The caller jumps to the top of the board, marked in red. |
+| 4:03 | Alert: Someone may be sick: Diego Marín | The caller jumps to the top of the board, marked in red. |
 | 4:04 | **Dashboard:** Diego told the assistant that his daughter reacted, so the supervisor knows before any agent has answered. |  |
 | 4:10 | **Dashboard:** Recall calls are pouring in. The recall surge alarm turns red shortly after. |  |
 | 4:10 | Priya Raman calls. | A gold customer asks for a person and waits seven seconds, while the recall line next to her is over a minute. |
-| 4:26 | Alert: Possible illness reported: Diego Marin | The caller jumps to the top of the board, marked in red. |
+| 4:26 | Alert: Possible illness reported: Diego Marín | The caller jumps to the top of the board, marked in red. |
 | 4:36 | Sam Delacroix calls. | Sam's batch only has a wrong date, so callers with peanut batches go first. The wait is too long, and Sam hangs up unhappy. Not every call is saved, and this one goes to a supervisor to call back. |
 | 4:44 | Alert: Upset caller: Maya Okafor (platinum VIP) | The caller moves up the board with an alert. |
-| 4:50 | Alert: Upset caller: Diego Marin | The caller moves up the board with an alert. |
+| 4:50 | Alert: Upset caller: Diego Marín | The caller moves up the board with an alert. |
 | 4:58 | **Supervisor:** The supervisor joins Diego's call to back up Mateo. |  |
 | 5:03 | Alert: Caller asked for a manager or wants to leave: Maya Okafor (platinum VIP) | The caller moves up the board with an alert. |
 | 5:40 | Nora Lindqvist calls. | The assistant tells a worried customer that their bag is not part of the recall, so they never join the line. |
@@ -61,12 +63,25 @@ python3 demo/recall-surge/play.py preview preview.html
 | 8:20 | Alert: Upset caller: Sam Delacroix (gold VIP) | The caller moves up the board with an alert. |
 | 8:30 | Alert: Upset caller: Unknown caller | The caller moves up the board with an alert. |
 | 8:37 | Alert: Caller asked for a manager or wants to leave: Sam Delacroix (gold VIP) | The caller moves up the board with an alert. |
-| 10:16 | **Dashboard:** Sam's call ended badly, so it lands on the follow-up list. |  |
+| 10:16 | **Dashboard:** Sam's call ended badly, so it counts under Call back today. |  |
 | 10:16 | Alert: Call ended with the caller still upset: Sam Delacroix (gold VIP) | The caller moves up the board with an alert. |
 | 11:30 | **Dashboard:** Nobody is waiting on the recall line. |  |
 | 13:40 | **Crunch Co.:** Back to normal. The assistant is handling most calls again. |  |
 
 By the end: 37 calls, 27 handled by agents, 6 by the assistant alone, 1 caller who left before reaching a queue, 2 callers who hung up waiting, 1 callback booked, 4 upset callers of whom 3 calmed down. The longest wait before an agent answered was 2:20.
+
+## Goals against results
+
+The results come from the scripted story above. They show how to read the goals, not how a real contact center would do.
+
+| Goal | In the story |
+| --- | --- |
+| A sick caller reaches a person within 30 seconds | 6 seconds |
+| 80% of calls in the recall line are answered within 2 minutes | 18 of 25 (72%) |
+| Under 10% of them hang up waiting | 2 of 25 (8%) |
+| The assistant resolves 60% of calls that aren't about the recall | 5 of 10 (50%) |
+| The assistant resolves 30% of recall calls | 1 of 26 (4%) |
+| 3 of 4 upset callers calm down | 3 of 4 |
 
 ## The calls, word for word
 

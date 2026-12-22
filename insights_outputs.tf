@@ -8,11 +8,6 @@ output "recordings_bucket" {
   value       = aws_s3_bucket.recordings.id
 }
 
-output "supervisor_alert_topic_arn" {
-  description = "SNS topic that receives supervisor alerts."
-  value       = aws_sns_topic.supervisor_alerts.arn
-}
-
 output "demo_event_bus" {
   description = "EventBridge bus that demo/recall-surge/play.py sends simulated calls to."
   value       = aws_cloudwatch_event_bus.demo.name

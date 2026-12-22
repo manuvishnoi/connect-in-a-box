@@ -1,4 +1,4 @@
-# Supervisor view, part 1: call recordings, encryption, and the alert topic.
+# Supervisor view, part 1: call recordings and encryption.
 
 data "aws_caller_identity" "current" {}
 
@@ -8,49 +8,17 @@ locals {
   insights_connect_url = "https://${aws_connect_instance.this.instance_alias}.my.connect.aws"
 }
 
-# One key encrypts recordings, transcripts, live call data, and alerts.
+# One key encrypts recordings, transcripts, and live call data. With the default
+# key policy, IAM policies in this account decide who can use it.
 resource "aws_kms_key" "insights" {
-  description             = "Crunch Co. call recordings and supervisor alerts"
+  description             = "Crunch Co. call recordings and live call data"
   enable_key_rotation     = true
   deletion_window_in_days = 7
-  policy                  = data.aws_iam_policy_document.insights_key.json
 }
 
 resource "aws_kms_alias" "insights" {
   name          = "alias/${local.insights_name}"
   target_key_id = aws_kms_key.insights.key_id
-}
-
-data "aws_iam_policy_document" "insights_key" {
-  # Lets IAM policies in this account grant access. Amazon Connect gets its
-  # own grant on the key when the storage setting below is created.
-  statement {
-    sid       = "AccountAccess"
-    actions   = ["kms:*"]
-    resources = ["*"]
-
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${local.insights_account_id}:root"]
-    }
-  }
-
-  statement {
-    sid       = "AlarmsPublishToEncryptedTopic"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
-    resources = ["*"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["cloudwatch.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [local.insights_account_id]
-    }
-  }
 }
 
 resource "aws_s3_bucket" "recordings" {
@@ -150,18 +118,4 @@ resource "aws_connect_instance_storage_config" "recordings" {
     aws_s3_bucket_policy.recordings,
     aws_s3_bucket_server_side_encryption_configuration.recordings,
   ]
-}
-
-resource "aws_sns_topic" "supervisor_alerts" {
-  name              = "crunch-supervisor-alerts"
-  display_name      = "Crunch Co. alerts"
-  kms_master_key_id = aws_kms_key.insights.id
-}
-
-resource "aws_sns_topic_subscription" "supervisor_email" {
-  for_each = var.alert_emails
-
-  topic_arn = aws_sns_topic.supervisor_alerts.arn
-  protocol  = "email"
-  endpoint  = each.value
 }
