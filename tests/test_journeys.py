@@ -369,7 +369,7 @@ def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(c
     talk = [turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes", Symptoms="no", WantsPerson="yes")]
     c = call(phone=MAYA, talk=talk)
     row, alert, metrics = watch(c)
-    assert row["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
+    assert c.attributes["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
 
 
 def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):

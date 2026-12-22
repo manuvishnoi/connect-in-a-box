@@ -213,6 +213,11 @@ class Story(unittest.TestCase):
         for outcome in ("Handled", "SelfServed", "LeftEarly", "Abandoned", "CallbackBooked"):
             self.assertEqual(totals[outcome], sum(c["outcome"] == outcome for c in self.story["calls"]), outcome)
 
+    def test_the_sick_caller_is_answered_before_a_vip_who_waited_longer(self):
+        diego, maya = (next(c for c in self.story["calls"] if c["id"] == name) for name in ("diego", "maya"))
+        self.assertLess(maya["queued"], diego["queued"])
+        self.assertLess(diego["answered"], maya["answered"])
+
     def test_agents_take_one_call_at_a_time(self):
         busy = {}
         for call in self.story["calls"]:
