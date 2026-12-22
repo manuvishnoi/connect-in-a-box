@@ -1,0 +1,185 @@
+# What the English side of CrunchAssistant understands. assistant_bot.tf turns
+# this into the Lex bot. What it says back is in ../lambda/messages.py, except
+# for the slot prompts below.
+#
+# Every utterance must be unique in this file, ignoring case, and may contain
+# only letters, digits, spaces, and , . ' - _ plus {SlotName}.
+description: US English
+voice: Joanna
+
+slot_types:
+  Flavor:
+    Blazin Chili Lime: [chili lime, blazing chili lime, the spicy one, the lime ones]
+    Sea Salt Crunch: [sea salt, salted, plain, original]
+    Ranch Crunch: [ranch, the ranch ones]
+    Truffle Crunch: [truffle, the truffle ones]
+    Maple Pecan Crunch: [maple pecan, maple, pecan]
+  YesNoUnsure:
+    "yes": [yeah, yep, yes they did, yes I did, a little, I feel sick, I am sick, she is sick, he is sick, my son is sick, my daughter is sick, my kid is sick, allergic reaction, throwing up]
+    "no": [nope, nah, no one, nobody, not at all, no we are fine, everyone is fine, I feel fine, we feel fine]
+    unsure: [not sure, maybe, I don't know, I think so, possibly, hard to say]
+
+intents:
+  OrderStatus:
+    description: Where an order is
+    utterances:
+      - where is my order
+      - where's my order
+      - where are my chips
+      - where's my stuff
+      - track my order
+      - track my package
+      - track order {OrderNumber}
+      - order status
+      - check my order status
+      - what's the status of my order
+      - what's the status of order {OrderNumber}
+      - check on order {OrderNumber}
+      - check order {OrderNumber}
+      - where is order {OrderNumber}
+      - my order number is {OrderNumber}
+      - it's order {OrderNumber}
+      - I'm calling about order {OrderNumber}
+      - I'm calling about my order
+      - when will my order arrive
+      - when is my delivery coming
+      - my order hasn't arrived
+      - my delivery is late
+      - my snacks never showed up
+      - has my order shipped
+      - another order
+      - check another order
+      - a different order
+    slots:
+      OrderNumber:
+        type: AMAZON.Number
+        prompt: What's your order number? Say or key in the five digits after C R.
+      PostalCode:
+        type: AMAZON.Number
+        prompt: To look that up, I need the five digit zip code on the order. What is it?
+  NewOrder:
+    description: Buy snacks
+    utterances:
+      - I want to place an order
+      - place an order
+      - place a new order
+      - new order
+      - I'd like to order some chips
+      - I'd like to order {Flavor}
+      - I want to order {Quantity} bags of {Flavor}
+      - can I get {Quantity} bags of {Flavor}
+      - can I get some {Flavor}
+      - send me {Quantity} bags of {Flavor}
+      - I want to buy {Flavor}
+      - I want to buy some snacks
+      - buy chips
+      - order more snacks
+      - reorder my chips
+      - I need more {Flavor}
+    slots:
+      Flavor:
+        type: Flavor
+        prompt: Which flavor would you like? We have sea salt, ranch, truffle, and maple pecan.
+      Quantity:
+        type: AMAZON.Number
+        prompt: How many bags would you like?
+  Support:
+    description: Damaged items, refunds, billing, and account help
+    utterances:
+      - I need help
+      - I have a problem
+      - customer support
+      - customer service
+      - I want a refund
+      - I want my money back
+      - I want to return something
+      - my bags arrived crushed
+      - my order arrived damaged
+      - I got the wrong flavor
+      - I got the wrong item
+      - something is missing from my order
+      - I was charged twice
+      - there's a problem with my bill
+      - billing question
+      - update my address
+      - change my address
+      - cancel my order
+      - cancel my subscription
+      - I want to make a complaint
+      - my chips are stale
+  RecallReport:
+    description: The recall, and anyone who got sick
+    utterances:
+      - I'm calling about the recall
+      - recall
+      - the recall
+      - I heard about the recall
+      - is my bag part of the recall
+      - are my chips recalled
+      - are my chips safe
+      - is it safe to eat
+      - I saw the recall on the news
+      - I have a recalled bag
+      - I ate the recalled chips
+      - your chips made me sick
+      - I got sick from your chips
+      - I got sick after eating your chips
+      - my son got sick
+      - my daughter got sick
+      - my kid is throwing up
+      - someone is having an allergic reaction
+      - I had an allergic reaction
+      - I'm allergic and I ate your chips
+      - my batch number is {BatchCode}
+      - my lot number is {BatchCode}
+      - is lot {BatchCode} recalled
+      - is batch {BatchCode} recalled
+      - I have lot {BatchCode}
+      - check my batch number
+      - check my lot number
+    slots:
+      Symptoms:
+        type: YesNoUnsure
+        prompt: First, has anyone who ate them felt sick or had an allergic reaction?
+      BatchCode:
+        type: AMAZON.Number
+        prompt: Look for the word LOT on the back of the bag. What are the last four digits after it? You can say them or key them in.
+  SpeakToAgent:
+    description: Asks for a person
+    utterances:
+      - agent
+      - representative
+      - operator
+      - human
+      - a real person
+      - speak to an agent
+      - speak to a person
+      - talk to a person
+      - talk to someone
+      - let me talk to a human
+      - I want to speak to a representative
+      - I want to speak to a manager
+      - get me a supervisor
+      - connect me to someone
+      - transfer me
+      - I don't want to talk to a robot
+  Goodbye:
+    description: The caller needs nothing more
+    utterances:
+      - goodbye
+      - bye
+      - no thanks
+      - no thank you
+      - that's all
+      - that's it
+      - that's everything
+      - nothing else
+      - no that's all
+      - no that's it
+      - I'm good
+      - I'm all set
+      - all good thanks
+      - "no"
+      - nope
+      - thanks bye
+      - thank you goodbye

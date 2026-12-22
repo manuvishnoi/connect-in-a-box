@@ -1,0 +1,175 @@
+# What the Spanish side of CrunchAssistant understands. Keep the intents,
+# slots, and slot type values the same as in en_US.yaml: the Lambda function
+# reads them. Only the wording changes.
+description: US Spanish
+voice: Lupe
+
+slot_types:
+  Flavor:
+    Blazin Chili Lime: [chile limón, chile con limón, chile y limón, los picantes, las picantes]
+    Sea Salt Crunch: [sal de mar, saladas, naturales, originales]
+    Ranch Crunch: [ranch, las de ranch]
+    Truffle Crunch: [trufa, las de trufa]
+    Maple Pecan Crunch: [maple con nuez, maple, nuez, arce con nuez]
+  YesNoUnsure:
+    "yes": [sí, si, claro que sí, sí me enfermé, un poco, me siento mal, estoy enfermo, estoy enferma, mi hijo está enfermo, mi hija está enferma, reacción alérgica, vomitando]
+    "no": [nadie, ninguno, para nada, no todos estamos bien, todos están bien, me siento bien, estamos bien]
+    unsure: [no estoy seguro, no estoy segura, tal vez, quizás, no sé, creo que sí, es posible]
+
+intents:
+  OrderStatus:
+    description: Dónde está un pedido
+    utterances:
+      - dónde está mi pedido
+      - dónde está mi orden
+      - dónde están mis papitas
+      - rastrear mi pedido
+      - rastrear mi paquete
+      - rastrear el pedido {OrderNumber}
+      - estado de mi pedido
+      - estado de mi orden
+      - cuál es el estado de mi pedido
+      - cuál es el estado del pedido {OrderNumber}
+      - quiero saber de mi pedido
+      - quiero saber del pedido {OrderNumber}
+      - dónde está el pedido {OrderNumber}
+      - dónde está la orden {OrderNumber}
+      - mi número de pedido es {OrderNumber}
+      - mi número de orden es {OrderNumber}
+      - llamo por el pedido {OrderNumber}
+      - llamo por mi pedido
+      - cuándo llega mi pedido
+      - cuándo llega mi orden
+      - mi pedido no ha llegado
+      - mi orden no ha llegado
+      - mi pedido está atrasado
+      - ya enviaron mi pedido
+      - otro pedido
+      - otra orden
+      - revisar otro pedido
+    slots:
+      OrderNumber:
+        type: AMAZON.Number
+        prompt: ¿Cuál es su número de pedido? Diga o marque los cinco dígitos después de C R.
+      PostalCode:
+        type: AMAZON.Number
+        prompt: Para buscarlo, necesito el código postal de cinco dígitos del pedido. ¿Cuál es?
+  NewOrder:
+    description: Comprar productos
+    utterances:
+      - quiero hacer un pedido
+      - hacer un pedido
+      - hacer una orden
+      - quiero ordenar
+      - nuevo pedido
+      - nueva orden
+      - quiero pedir papitas
+      - quiero pedir {Flavor}
+      - quiero {Quantity} bolsas de {Flavor}
+      - quiero pedir {Quantity} bolsas de {Flavor}
+      - me puede mandar {Quantity} bolsas de {Flavor}
+      - me da {Quantity} bolsas de {Flavor}
+      - quiero comprar {Flavor}
+      - quiero comprar papitas
+      - comprar papitas
+      - necesito más {Flavor}
+    slots:
+      Flavor:
+        type: Flavor
+        prompt: ¿Qué sabor le gustaría? Tenemos sal de mar, ranch, trufa, y maple con nuez.
+      Quantity:
+        type: AMAZON.Number
+        prompt: ¿Cuántas bolsas le gustaría?
+  Support:
+    description: Productos dañados, reembolsos, cobros y cuenta
+    utterances:
+      - necesito ayuda
+      - tengo un problema
+      - servicio al cliente
+      - atención al cliente
+      - quiero un reembolso
+      - quiero que me devuelvan mi dinero
+      - quiero devolver algo
+      - mis bolsas llegaron aplastadas
+      - mi pedido llegó dañado
+      - me mandaron el sabor equivocado
+      - me llegó el producto equivocado
+      - falta algo en mi pedido
+      - me cobraron dos veces
+      - hay un problema con mi cuenta
+      - tengo una pregunta sobre un cobro
+      - cambiar mi dirección
+      - quiero cancelar mi pedido
+      - cancelar mi suscripción
+      - quiero poner una queja
+      - quiero hacer un reclamo
+  RecallReport:
+    description: El retiro del producto y quien se haya enfermado
+    utterances:
+      - llamo por el retiro
+      - llamo por el retiro del producto
+      - el retiro
+      - retiro del producto
+      - producto retirado
+      - escuché del retiro
+      - vi el retiro en las noticias
+      - mi bolsa es parte del retiro
+      - mis papitas están retiradas
+      - es seguro comerlas
+      - tengo una bolsa retirada
+      - comí las papitas retiradas
+      - me enfermé con sus papitas
+      - sus papitas me enfermaron
+      - mi hijo se enfermó
+      - mi hija se enfermó
+      - mi hijo está vomitando
+      - alguien tiene una reacción alérgica
+      - tuve una reacción alérgica
+      - soy alérgico y comí sus papitas
+      - soy alérgica y comí sus papitas
+      - mi número de lote es {BatchCode}
+      - el lote {BatchCode} está retirado
+      - tengo el lote {BatchCode}
+      - revisar mi número de lote
+    slots:
+      Symptoms:
+        type: YesNoUnsure
+        prompt: Primero, ¿alguien que las comió se ha sentido mal o ha tenido una reacción alérgica?
+      BatchCode:
+        type: AMAZON.Number
+        prompt: Busque la palabra LOT en la parte de atrás de la bolsa. ¿Cuáles son los últimos cuatro dígitos? Puede decirlos o marcarlos.
+  SpeakToAgent:
+    description: Pide hablar con una persona
+    utterances:
+      - agente
+      - representante
+      - operador
+      - operadora
+      - una persona real
+      - hablar con un agente
+      - hablar con una persona
+      - quiero hablar con alguien
+      - quiero hablar con un representante
+      - quiero hablar con un humano
+      - quiero hablar con un gerente
+      - quiero hablar con un supervisor
+      - comuníqueme con alguien
+      - transfiérame
+      - no quiero hablar con un robot
+  Goodbye:
+    description: No necesita nada más
+    utterances:
+      - adiós
+      - hasta luego
+      - chao
+      - no gracias
+      - eso es todo
+      - es todo
+      - nada más
+      - no eso es todo
+      - no nada más
+      - ya está
+      - estoy bien gracias
+      - "no"
+      - gracias adiós
+      - muchas gracias adiós
