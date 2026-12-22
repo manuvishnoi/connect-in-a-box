@@ -15,6 +15,9 @@ slot_types:
     "yes": [sí, si, claro que sí, sí me enfermé, un poco, me siento mal, estoy enfermo, estoy enferma, mi hijo está enfermo, mi hija está enferma, reacción alérgica, vomitando]
     "no": [nadie, ninguno, para nada, no todos estamos bien, todos están bien, me siento bien, estamos bien]
     unsure: [no estoy seguro, no estoy segura, tal vez, quizás, no sé, creo que sí, es posible]
+  YesNo:
+    "yes": [sí, si, claro, sí por favor, por favor, está bien, bueno, una persona, un agente, comuníqueme]
+    "no": [no gracias, ahora no, así está bien, estoy bien, eso es todo, no hace falta]
 
 intents:
   OrderStatus:
@@ -138,6 +141,9 @@ intents:
       BatchCode:
         type: AMAZON.Number
         prompt: Busque la palabra LOT en la parte de atrás de la bolsa. ¿Cuáles son los últimos cuatro dígitos? Puede decirlos o marcarlos.
+      WantsPerson:
+        type: YesNo
+        prompt: ¿Quiere hablar con una persona ahora?
   SpeakToAgent:
     description: Pide hablar con una persona
     utterances:

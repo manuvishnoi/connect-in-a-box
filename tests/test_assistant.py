@@ -18,6 +18,7 @@ def call(functions, monkeypatch):  # noqa: F811
     monkeypatch.setattr("test_handler.BATCHES", load("batches"))
     backend = {
         "order": lambda payload: functions["order"](payload, None),
+        "lookup": lambda payload: functions["lookup"](payload, None),
         "case": lambda payload: functions["case"](payload, None),
     }
     return lambda locale="en_US", **attrs: Call(backend, locale, **attrs)
@@ -31,15 +32,19 @@ def test_maya_asks_about_her_order_and_learns_it_is_recalled(call):
     c = call(customerId="C1001").says("OrderStatus", "where is my order")
     assert "undeclared peanuts" in c.said and c.slot == "Symptoms"
     c.says("RecallReport", "no", Symptoms="no")
-    assert result(c) == ("recall", "high", "transfer")
+    assert c.slot == "WantsPerson" and "refund" in c.said
+    c.says("RecallReport", "yes please", Symptoms="no", WantsPerson="yes")
+    assert result(c) == ("recall", "high", "transfer") and c.attrs["illness"] == "no"
     assert c.attrs["batchId"] == "LOT-4417" and c.attrs["caseId"].startswith("CASE-")
 
 
-def test_diego_checks_a_safe_order_in_spanish(call):
-    c = call("es_US", customerId="C1002").says("OrderStatus", "dónde está mi pedido")
-    assert "Su pedido 2 0 4 2 1 está en camino" in c.said
+@pytest.mark.parametrize("customer, status, lot", [("C1002", "2 0 4 2 1 está en camino", "4 4 1 7"), ("C1004", "en reparto hoy", "4 4 1 8")])
+def test_diego_and_lucia_are_warned_about_an_older_order(call, customer, status, lot):
+    c = call("es_US", customerId=customer).says("OrderStatus", "dónde está mi pedido")
+    assert status in c.said and lot in c.said and "cacahuates no declarados" in c.said and c.slot == "Symptoms"
+    c.says("RecallReport", "no", Symptoms="no").says("RecallReport", "no gracias", Symptoms="no", WantsPerson="no")
     c.says("Goodbye", "eso es todo")
-    assert result(c) == ("order_status", "normal", "resolved")
+    assert result(c) == ("recall", "high", "resolved") and c.attrs["caseId"].startswith("CASE-")
 
 
 def test_diego_reports_an_illness_in_spanish(call):

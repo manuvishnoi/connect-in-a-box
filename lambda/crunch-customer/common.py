@@ -11,7 +11,7 @@ from boto3.dynamodb.conditions import Key
 _dynamodb = boto3.resource("dynamodb")
 
 # Contact attributes that stand in for a parameter that was not passed.
-ATTRIBUTE_FALLBACKS = ("customerId", "language", "intent", "urgency", "sentiment")
+ATTRIBUTE_FALLBACKS = ("customerId", "language", "intent", "urgency", "sentiment", "illness")
 
 STATUS_TEXT = {
     "en": {
