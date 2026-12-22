@@ -155,7 +155,7 @@ def call(rendered, functions, monkeypatch):  # noqa: F811
 def cases(functions):  # noqa: F811
     import common
 
-    return lambda: common.table("cases").scan()["Items"]
+    return lambda: common.cases_table().scan()["Items"]
 
 
 def turn(intent, text="...", **slots):

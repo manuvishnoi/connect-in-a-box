@@ -24,7 +24,7 @@ def handler(event, context):
         intent = "support"
     reported = request.get("illness").lower()
     illness = reported in ("true", "yes")
-    batch = common.get_batch(common.normalize_batch_id(request.get("batchId")))
+    batch = common.BATCHES.get(common.normalize_batch_id(request.get("batchId")))
     urgent = (
         illness
         or reported == "unsure"
@@ -68,7 +68,7 @@ def save(case):
 
     Returns (created, stored case).
     """
-    cases = common.table("cases")
+    cases = common.cases_table()
     contact = case["contactId"] or str(uuid.uuid4())
     case["dedupeKey"] = f"{contact}#{case['intent']}"
     seed = int(hashlib.sha256(case["dedupeKey"].encode()).hexdigest(), 16)
