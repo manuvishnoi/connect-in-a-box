@@ -64,7 +64,7 @@ const S=/*STORY*/null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const time=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;
-const tiles=[["SafetyReports","Illness reports"],["UpsetCallers","Upset callers"],["Recovered","Calmed down"],["Abandoned","Hung up waiting"],["SelfServed","Handled by the assistant"],["Handled","Handled by agents"]];
+const tiles=[["SafetyReports","May be sick"],["UpsetCallers","Upset callers"],["Recovered","Calmed down"],["Abandoned","Hung up waiting"],["SelfServed","Handled by the assistant"],["LeftEarly","Left before a queue"],["Handled","Handled by agents"]];
 const peak=Math.max(...S.frames.map(f=>f.waiting));
 let at=310,timer=null;
 $("seek").max=S.ends;
