@@ -178,7 +178,7 @@ Nobody can call from these numbers. To be recognized when you call from a real p
 crunch_demo_callers = { "+1XXXXXXXXXX" = "C1001" }
 ```
 
-Order dates are stored as days from today, so the demo does not go stale. The data is in `data/crunch-customer/`. Cases delete themselves after 30 days and keep only the last four digits of the caller's number.
+Order dates are stored as days from today, so the demo does not go stale. The data is in `lambda/crunch-customer/data/` and is packed with the functions, so a change to it takes effect at the next `terraform apply`. Only cases are kept in a database table, `crunch-cases`. Cases delete themselves after 30 days and keep only the last four digits of the caller's number.
 
 ## Tests
 

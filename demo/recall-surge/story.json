@@ -1,6 +1,6 @@
 {
   "title": "The Blazin' Chili Lime recall",
-  "note": "Every caller, agent and event here is made up. Times are seconds from the start of the story. Customers C1001 to C1008 match data/crunch-customer/customers.json.",
+  "note": "Every caller, agent and event here is made up. Times are seconds from the start of the story. Customers C1001 to C1008 match lambda/crunch-customer/data/customers.json.",
   "ends": 860,
   "moments": [
     {"at": 0, "who": "Crunch Co.", "text": "An ordinary Tuesday. The assistant is answering order questions by itself."},

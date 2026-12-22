@@ -9,23 +9,6 @@ variables {
   instance_alias = "crunch-test"
 }
 
-run "customer_data" {
-  assert {
-    condition     = length(aws_dynamodb_table_item.crunch_orders) == length(local.crunch_orders)
-    error_message = "Every order needs its own item."
-  }
-
-  assert {
-    condition     = jsondecode(aws_dynamodb_table_item.crunch_orders["CR-20418"].item).orderedDaysAgo.N == "2"
-    error_message = "Order ages must be stored as numbers."
-  }
-
-  assert {
-    condition     = jsondecode(aws_dynamodb_table_item.crunch_orders["CR-20418"].item).customerId.S == "C1001"
-    error_message = "Order fields must be stored as text."
-  }
-}
-
 run "agent_screen" {
   assert {
     condition = alltrue(flatten([

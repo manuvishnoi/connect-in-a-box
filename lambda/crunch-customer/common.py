@@ -4,11 +4,23 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import boto3
-from boto3.dynamodb.conditions import Key
 
 _dynamodb = boto3.resource("dynamodb")
+
+
+def _load(name, key):
+    rows = json.loads((Path(__file__).parent / "data" / f"{name}.json").read_text("utf-8"))
+    return {row[key]: row for row in rows}
+
+
+# The made-up data ships with the functions. Only cases change, so only they
+# are in a table.
+CUSTOMERS = _load("customers", "customerId")
+ORDERS = _load("orders", "orderId")
+BATCHES = _load("batches", "batchId")
 
 # Contact attributes that stand in for a parameter that was not passed.
 ATTRIBUTE_FALLBACKS = ("customerId", "language", "intent", "urgency", "sentiment", "illness")
@@ -38,8 +50,8 @@ MONTHS = {
 }
 
 
-def table(name):
-    return _dynamodb.Table(os.environ[f"{name.upper()}_TABLE"])
+def cases_table():
+    return _dynamodb.Table(os.environ["CASES_TABLE"])
 
 
 class Request:
@@ -111,7 +123,7 @@ def find_customer(request):
     """The customer named by customerId, else the one who has this phone number."""
     customer_id = request.get("customerId").upper()
     if customer_id:
-        customer = get_customer(customer_id)
+        customer = CUSTOMERS.get(customer_id)
         if customer:
             return customer
 
@@ -122,29 +134,15 @@ def find_customer(request):
     # Lets a real phone play one of the made-up customers during a demo.
     demo_callers = json.loads(os.environ.get("DEMO_CALLERS") or "{}")
     if phone in demo_callers:
-        return get_customer(demo_callers[phone])
+        return CUSTOMERS.get(demo_callers[phone])
 
-    matches = table("customers").query(
-        IndexName="byPhone", KeyConditionExpression=Key("phone").eq(phone), Limit=1
-    )["Items"]
-    return matches[0] if matches else None
-
-
-def get_customer(customer_id):
-    return table("customers").get_item(Key={"customerId": customer_id}).get("Item")
-
-
-def get_batch(batch_id):
-    if not batch_id:
-        return None
-    return table("batches").get_item(Key={"batchId": batch_id}).get("Item")
+    return next((customer for customer in CUSTOMERS.values() if customer["phone"] == phone), None)
 
 
 def orders_for(customer_id):
     """The customer's orders, newest first."""
-    return table("orders").query(
-        IndexName="byCustomer", KeyConditionExpression=Key("customerId").eq(customer_id)
-    )["Items"]
+    orders = [order for order in ORDERS.values() if order["customerId"] == customer_id]
+    return sorted(orders, key=lambda order: order["orderedDaysAgo"])
 
 
 def full_name(customer):
