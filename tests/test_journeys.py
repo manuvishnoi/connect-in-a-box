@@ -261,6 +261,20 @@ def test_stranger_asks_about_an_order(call):
     assert c.attributes["orderId"] == "CR-20421" and c.agent_screen()["Customer"] == "Not recognized"
 
 
+@pytest.mark.xfail(strict=True, reason="customer data: a repeat case keeps its old summary, which says no one is sick")
+def test_caller_who_remembers_an_illness_later_is_urgent_and_the_case_says_so(call, cases):
+    talk = [
+        turn("RecallReport", "lot 4417", BatchCode="4417"),
+        turn("RecallReport", "no", Symptoms="no", BatchCode="4417"),
+        turn("FallbackIntent", "wait, my son just started vomiting"),
+    ]
+    c = call(phone=NORA, talk=talk)
+    check(c, "queued", "Recall", "1")
+    [case] = cases()
+    assert c.attributes["illness"] == "yes" and case["illness"]
+    assert "No one is sick" not in case["summary"] and "No one is sick" not in c.agent_screen()["Open case"]
+
+
 # Spanish
 
 
@@ -311,16 +325,17 @@ def test_keypad_recall_opens_one_case(call, cases):
 
 
 def watch(journey):
-    """Sends the call's events to the supervisor view. Returns (row, alerts, metrics)."""
-    alerts, metrics, store = [], [], play.MemoryStore()
-    view = insights.Insights(store, lambda subject, *_: alerts.append(subject), lambda line: metrics.append(json.loads(line)))
+    """Sends the call's events to the supervisor view. Returns (row, alert shown, metrics)."""
+    metrics, store = [], play.MemoryStore()
+    view = insights.Insights(store, lambda line: metrics.append(json.loads(line)))
     directory = insights.DemoDirectory({"attributes": journey.attributes, "queueName": journey.queue or ""})
     queue = {"queueInfo": {"queueArn": "x/queue/q1", "enqueueTimestamp": "2026-01-06T15:01:00Z"}}
     steps = [("INITIATED", {}), ("QUEUED", queue)] if journey.result == "queued" else [("INITIATED", {}), ("DISCONNECTED", {})]
     for minute, (kind, extra) in enumerate(steps):
         detail = {"eventType": kind, "contactId": CONTACT_ID, "channel": "VOICE", "initiationMethod": "INBOUND", **extra}
         view.handle({"source": "aws.connect", "time": f"2026-01-06T15:0{minute}:00Z", "detail": detail}, directory)
-    return store.get(CONTACT_ID), alerts, {name for line in metrics for name in line if name not in ("_aws", "Queue")}
+    row = store.get(CONTACT_ID)
+    return row, row.get("lastAlert"), {name for line in metrics for name in line if name not in ("_aws", "Queue")}
 
 
 def test_queue_names_match_the_dashboard(rendered):
@@ -336,25 +351,25 @@ def test_dashboard_shows_the_waiting_caller(call):
 
 def test_dashboard_counts_calls_the_assistant_finished(call):
     c = call(phone=AIKO, talk=[turn("OrderStatus", "where is my order"), turn("Goodbye", "no thanks")])
-    assert watch(c)[2] == {"SelfServed"}
+    assert watch(c)[2] == {"SelfServed", "Ended"}
 
 
 def test_dashboard_counts_booked_callbacks(call):
     c = call(phone=TOM, open_=False, keys={"en_closed": "1"}, talk=[turn("Support", "help")])
-    assert c.result == "callback" and watch(c)[2] == {"CallbackBooked"}
+    assert c.result == "callback" and watch(c)[2] == {"CallbackBooked", "Ended"}
 
 
 def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
     c = call(phone=DIEGO, talk=[turn("RecallReport", "mi hija tuvo una reacción alérgica", Symptoms="yes")])
-    row, alerts, metrics = watch(c)
-    assert row.get("safety") and alerts and "SafetyReports" in metrics
+    row, alert, metrics = watch(c)
+    assert row.get("safety") and alert == "Someone may be sick" and "SafetyReports" in metrics
 
 
 def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(call):
     talk = [turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes", Symptoms="no", WantsPerson="yes")]
     c = call(phone=MAYA, talk=talk)
-    row, alerts, metrics = watch(c)
-    assert row["urgency"] == "high" and not row.get("safety") and not alerts and "SafetyReports" not in metrics
+    row, alert, metrics = watch(c)
+    assert row["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
 
 
 def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):

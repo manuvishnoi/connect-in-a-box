@@ -59,7 +59,7 @@ The first apply is also the first time Amazon Connect checks the flows, the agen
 ## Before you start
 
 - Terraform 1.5 or later.
-- An AWS account, with credentials that Terraform can find, such as an AWS profile or environment variables. They need permission to manage Amazon Connect and its service-linked role, and what the demo uses: Lambda, Lex, DynamoDB, CloudFormation, CloudWatch, EventBridge, IAM, KMS, S3, and SNS.
+- An AWS account, with credentials that Terraform can find, such as an AWS profile or environment variables. They need permission to manage Amazon Connect and its service-linked role, and what the demo uses: Lambda, Lex, DynamoDB, CloudFormation, CloudWatch, EventBridge, IAM, KMS, and S3.
 
 ## Create the instance
 
@@ -168,7 +168,6 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `routing_hold_music` | `Music_Pop_ThisAndThatIsLife_Inst.wav` | Prompt played on hold, or `null` for spoken messages only |
 | `recording_retention_days` | `30` | Days before recordings and transcripts are deleted |
 | `recording_bucket_force_destroy` | `true` | Lets `terraform destroy` delete the recordings |
-| `alert_emails` | none | Addresses that get supervisor alerts by email |
 | `recall_surge_calls` | `5` | Recall calls in 5 minutes that set off the surge alarm |
 | `tags` | `Project`, `ManagedBy` | Tags applied to every resource |
 
@@ -190,7 +189,6 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `crunch_customer_function_arns` | ARNs of the customer data functions |
 | `crunch_agent_screen_flow_arn` | ARN of the flow that shows agents who is calling |
 | `supervisor_dashboard_url` | Address of the live dashboard |
-| `supervisor_alert_topic_arn` | SNS topic that receives supervisor alerts |
 | `recordings_bucket` | S3 bucket with recordings and transcripts |
 | `demo_event_bus` | Where simulated calls are sent |
 
