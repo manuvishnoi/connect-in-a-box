@@ -1,25 +1,65 @@
 # connect-in-a-box
 
-AWS Connect exploration. This repository contains Terraform that creates an Amazon Connect instance, its security profiles, and its users.
+Terraform for an Amazon Connect contact center, with a demo to show on it: Crunch Co., a made-up snack company in the middle of a flavor recall. Callers are recognized, talk to an AI voice assistant in English or Spanish, and reach the right agent, while a supervisor watches live.
 
 ## What it creates
 
 - One Amazon Connect instance, with inbound and outbound calls, flow logs, and Contact Lens enabled by default.
 - Three security profiles: `Team Admin`, `Team Supervisor`, and `Team Agent`.
 - Any users you define. There are none by default.
-
-- The Crunch Co. demo, a made-up snack company in the middle of a recall:
-  - [Call routing](docs/crunch-routing.md): queues, flows, callbacks, and hold messages in English and Spanish.
-  - [AI voice assistant](docs/assistant.md).
-  - [Customer data](docs/crunch-customer-data.md): caller lookup, orders, cases, and the agent's screen.
-  - [Supervisor view](docs/crunch-insights.md): call recording, alerts for upset callers, and a live dashboard.
+- The [Crunch Co. demo](#the-crunch-co-demo): call flows, queues, a voice assistant, customer data, and a supervisor dashboard.
 
 It does not claim a phone number.
+
+## The Crunch Co. demo
+
+```mermaid
+flowchart TD
+    caller([Caller]) --> main["Main flow<br>recognizes the caller, picks a language"]
+    main <--> data[("Customer data<br>customers, orders, recalls, cases")]
+    main --> assistant["Voice assistant<br>finds out what they need"]
+    assistant <--> data
+    assistant -->|answered| done([Call ends])
+    assistant -->|needs a person| route["Routing flow<br>picks queue and priority"]
+    main -.->|assistant fails| keypad[Keypad menu] --> route
+    route --> queues["Orders, Support, VIP, Recall<br>each in English and Spanish"]
+    route -.->|closed or busy| callback([Callback])
+    queues --> agent["Agent<br>sees who is calling and why"]
+    agent -.->|call events and Contact Lens| supervisor["Supervisor<br>live dashboard and alerts"]
+```
+
+| Piece | Guide | Code |
+| --- | --- | --- |
+| Call routing: flows, queues, callbacks, hold messages | [crunch-routing.md](docs/crunch-routing.md) | `routing*.tf`, `modules/flow-json/` |
+| AI voice assistant | [assistant.md](docs/assistant.md) | `assistant*.tf`, `assistant/` |
+| Customer data and the agent's screen | [crunch-customer-data.md](docs/crunch-customer-data.md) | `customer_*.tf`, `lambda/crunch-customer/`, `data/` |
+| Supervisor view: recordings, alerts, dashboard | [crunch-insights.md](docs/crunch-insights.md) | `insights*.tf`, `lambda/crunch_insights/` |
+| Presenter's script | [crunch-demo-script.md](docs/crunch-demo-script.md) | `demo/recall-surge/` |
+
+The pieces share information through contact attributes, which are listed in [crunch-routing.md](docs/crunch-routing.md#contact-attributes). `routing_links.tf` is where the flows connect to the other pieces.
+
+### Set up the demo
+
+1. Create the instance as described [below](#create-the-instance). The demo is created with it.
+2. In `terraform.tfvars`, give the user who will take calls `routing_profile = "Crunch Demo Agent"`, which serves all eight queues. A new user otherwise gets `Basic Routing Profile`, which serves none of them.
+3. To be recognized when you call, map your phone to a [demo customer](docs/crunch-customer-data.md#demo-callers):
+
+   ```hcl
+   crunch_demo_callers = { "+1XXXXXXXXXX" = "C1001" }
+   ```
+
+4. Claim a phone number in Amazon Connect and set its flow to `Crunch Main Inbound`. AWS charges for each claimed number.
+5. Set `routing_caller_id_number_id` to that number's ID, so that callbacks can be dialed.
+6. Run `terraform plan`, then `terraform apply`.
+
+If the plan cannot find the hold music, set `routing_hold_music` to the name of a prompt in your instance, or to `null`.
+
+The first apply is also the first time Amazon Connect checks the flows, the agent's screen, and the Contact Lens rules. Afterwards, make one call in each language before you show the demo.
 
 ## Before you start
 
 - Terraform 1.5 or later.
-- An AWS account, with credentials that Terraform can find, such as an AWS profile or environment variables. They need permission to manage Amazon Connect instances and the resources Connect sets up with them, such as its service-linked role.
+- An AWS account, with credentials that Terraform can find, such as an AWS profile or environment variables. They need permission to manage Amazon Connect and its service-linked role, and what the demo uses: Lambda, Lex, DynamoDB, CloudFormation, CloudWatch, EventBridge, IAM, KMS, S3, and SNS.
 
 ## Create the instance
 
@@ -29,7 +69,7 @@ It does not claim a phone number.
    cp terraform.tfvars.example terraform.tfvars
    ```
 
-2. Download the AWS provider.
+2. Download the Terraform providers.
 
    ```bash
    terraform init
@@ -120,6 +160,14 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `security_profiles` | the three profiles above | Security profiles to create |
 | `users` | none | Users to create |
 | `user_passwords` | none | Initial passwords; keep them in `passwords.auto.tfvars` |
+| `crunch_demo_callers` | none | Real phone numbers that play a demo customer; keep them in `terraform.tfvars` |
+| `routing_caller_id_number_id` | none | ID of the claimed number that callbacks are dialed from |
+| `routing_busy_queue_size` | `3` | Waiting contacts before new callers are offered a callback |
+| `routing_hold_music` | `Music_Pop_ThisAndThatIsLife_Inst.wav` | Prompt played on hold, or `null` for spoken messages only |
+| `recording_retention_days` | `30` | Days before recordings and transcripts are deleted |
+| `recording_bucket_force_destroy` | `true` | Lets `terraform destroy` delete the recordings |
+| `alert_emails` | none | Addresses that get supervisor alerts by email |
+| `recall_surge_calls` | `5` | Recall calls in 5 minutes that set off the surge alarm |
 | `tags` | `Project`, `ManagedBy` | Tags applied to every resource |
 
 ## Outputs
@@ -133,10 +181,38 @@ Removing a user or profile from these settings deletes it from the instance on t
 | `access_url` | Sign-in URL |
 | `security_profile_ids` | IDs of the security profiles Terraform created |
 | `user_ids` | IDs of the users Terraform created |
+| `routing_main_flow_id` | ID of the main flow, which a phone number points at |
+| `routing_queue_ids` | IDs of the demo's queues |
+| `assistant_flow_module_id` | ID of the voice assistant's flow module |
+| `assistant_bot_alias_arn` | ARN of the live alias of the Lex bot |
+| `crunch_customer_function_arns` | ARNs of the customer data functions |
+| `crunch_agent_screen_flow_arn` | ARN of the flow that shows agents who is calling |
+| `supervisor_dashboard_url` | Address of the live dashboard |
+| `supervisor_alert_topic_arn` | SNS topic that receives supervisor alerts |
+| `recordings_bucket` | S3 bucket with recordings and transcripts |
+| `demo_event_bus` | Where simulated calls are sent |
+
+## Tests
+
+These need no AWS sign-in and create nothing in AWS. Run `terraform init` first.
+
+```bash
+terraform test
+```
+
+```bash
+uv run --python 3.14 --with pytest --with 'moto[dynamodb]' --with boto3 pytest tests assistant/tests
+```
+
+```bash
+python3 tests/routing_flows_test.py
+```
+
+`tests/test_journeys.py` walks callers through the whole demo with the real function code. Only speech recognition is scripted. The tests cannot prove that Amazon Connect accepts the flows or that Lex understands callers.
 
 ## Delete the instance
 
-This permanently deletes the instance and the data in it.
+This permanently deletes the instance and the data in it, including call recordings unless `recording_bucket_force_destroy` is `false`.
 
 ```bash
 terraform destroy
