@@ -10,6 +10,8 @@ AWS Connect exploration. This repository contains Terraform that creates an Amaz
 
 It does not claim a phone number or create queues or flows.
 
+The Crunch Co. demo adds a [supervisor view](docs/crunch-insights.md) with call recording, alerts for upset callers, and a live dashboard.
+
 ## Before you start
 
 - Terraform 1.5 or later.

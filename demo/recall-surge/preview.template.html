@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recall surge replay</title>
+<meta name="claude:search" content="A replay of a simulated contact center day at Crunch Co., a made-up snack company. A viewer plays or scrubs a timeline of callers waiting during a product recall, and watches the supervisor board, alerts and call transcripts change. Call center dashboard demo, incident replay, supervisor view.">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#140d0b);--ink:light-dark(#191312,#f6efec);--dim:light-dark(#655a57,#b5a7a2);--line:light-dark(#e2dbd8,#3d312d);--hot:light-dark(#c8321a,#ff6a4d);--field:light-dark(#c8321a,#3a1009);--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(16px,calc((100vw - 1240px)/2),4vw)}
+header{background:var(--field);color:var(--on)}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:26px;margin-bottom:10px}
+header p{margin:6px 0 0;max-width:70ch}
+#chart{display:block;width:100%;height:190px;margin-top:18px;cursor:pointer;touch-action:pan-y}
+#chart text{font:13px "Instrument Sans",system-ui,sans-serif;fill:#fff}
+.play{display:flex;gap:14px;align-items:center;margin-top:12px}
+button{font:600 16px "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:0 20px;border:0;border-radius:4px;background:#fff;color:#8f200d;cursor:pointer}
+input[type=range]{flex:1;accent-color:#fff;height:44px}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+output{font:800 26px "Sofia Sans Condensed","Arial Narrow",sans-serif;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+#moment{min-height:3.1em;margin-top:8px;font-size:18px}
+#totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px 24px;margin:0 0 26px}
+#totals dt{color:var(--dim);font-size:14px}
+#totals dd{margin:0;font:800 34px/1.1 "Sofia Sans Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+#board{overflow-x:auto;min-height:300px}
+#board .cc{min-width:660px;font:15px/1.45 "Instrument Sans",system-ui,sans-serif}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px;border-top:1px solid var(--line)}
+ul{list-style:none;margin:0;padding:0}
+li{padding:8px 0;border-bottom:1px solid var(--line)}
+li b{display:block}
+small{font-size:14px;color:var(--dim)}
+.empty{color:var(--dim)}
+/*BOARD_STYLE*/
+</style>
+</head>
+<body>
+<header class="band">
+<h1>Recall surge replay</h1>
+<p>People waiting for an agent at Crunch Co., a made-up snack company, on the day it recalls a flavor. All calls are simulated.</p>
+<svg id="chart" role="img" aria-label="People waiting over time. The timeline slider below moves through it."></svg>
+<div class="play"><button id="play" type="button">Play</button><input id="seek" type="range" min="0" step="5" aria-label="Time in the story"><output id="clock" for="seek"></output></div>
+<p id="moment" aria-live="polite"></p>
+</header>
+<main>
+<section class="band">
+<dl id="totals"></dl>
+<h2>Callers right now</h2>
+<div id="board"></div>
+</section>
+<section class="band two">
+<div><h2 id="listen">Listening in</h2><p id="who"></p><ul id="lines"></ul></div>
+<div><h2>Alerts to the supervisor</h2><ul id="alerts"></ul></div>
+</section>
+</main>
+<script>
+{
+const S=/*STORY*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const time=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;
+const tiles=[["SafetyReports","Illness reports"],["UpsetCallers","Upset callers"],["Recovered","Calmed down"],["Abandoned","Hung up waiting"],["SelfServed","Handled by the assistant"],["Handled","Handled by agents"]];
+const peak=Math.max(...S.frames.map(f=>f.waiting));
+let at=310,timer=null;
+$("seek").max=S.ends;
+
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches};
+
+function draw(){
+  const w=$("chart").clientWidth,h=190,base=h-24,top=46,x=t=>t/S.ends*w,y=n=>base-n/peak*(base-top);
+  let line=`M0 ${y(S.frames[0].waiting)}`;
+  for(const f of S.frames)line+=`H${x(f.at).toFixed(1)}V${y(f.waiting).toFixed(1)}`;
+  line+=`H${w}`;
+  const marks=S.moments.filter(m=>m.mark).map((m,i)=>`<line x1="${x(m.at)}" x2="${x(m.at)}" y1="${20+i%2*16}" y2="${base}" stroke="#fff" stroke-opacity=".45"/><text x="${x(m.at)+(m.at>S.ends*.7?-5:5)}" y="${18+i%2*16}" text-anchor="${m.at>S.ends*.7?"end":"start"}">${esc(m.mark)}</text>`).join("");
+  const n=S.frames[Math.round(at/S.step)].waiting,right=at>S.ends*.8;
+  $("chart").innerHTML=`<path d="${line}V${base}H0Z" fill="#fff" fill-opacity=".28"/><path d="${line}" fill="none" stroke="#fff" stroke-width="2"/>${marks}<line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="#fff" stroke-opacity=".6"/><text x="0" y="${h-6}">0:00</text><text x="${w}" y="${h-6}" text-anchor="end">${time(S.ends)}</text><line x1="${x(at)}" x2="${x(at)}" y1="${top}" y2="${base}" stroke="#fff" stroke-width="2"/><circle cx="${x(at)}" cy="${y(n)}" r="6" fill="#fff"/><text x="${Math.min(Math.max(x(at),50),w-50)}" y="${h-6}" text-anchor="middle" style="font-weight:600">${at>S.ends*.1&&at<S.ends*.9?n+" waiting":""}</text>`;
+}
+
+function show(t){
+  at=Math.max(0,Math.min(S.ends,Math.round(t/S.step)*S.step));
+  const f=S.frames[at/S.step];
+  $("seek").value=at;$("seek").setAttribute("aria-valuetext",`${time(at)}, ${f.waiting} waiting`);
+  $("clock").textContent=time(at);
+  const m=S.moments.filter(m=>m.at<=at).pop();
+  $("moment").textContent=`${m.who}: ${m.text}`;
+  $("totals").innerHTML=tiles.map(([k,l])=>`<div><dt>${l}</dt><dd>${f.totals[k]||0}</dd></div>`).join("");
+  $("board").innerHTML=f.board;
+  $("board").querySelector(".cc").classList.toggle("dark",isDark());
+  const said=S.calls.flatMap(c=>c.lines.filter(l=>l[0]<=at&&at<=c.end+20).map(l=>({c,l}))).sort((a,b)=>a.l[0]-b.l[0]).pop();
+  $("who").textContent=said?`${said.c.name}${said.c.agent&&said.c.lines.some(l=>l[1]===said.c.agent&&l[0]<=at)?` with ${said.c.agent}`:" with the assistant"}. ${said.c.summary}`:"";
+  $("lines").innerHTML=said?said.c.lines.filter(l=>l[0]<=at).slice(-5).map(l=>`<li><b>${esc(l[1])} <small>${time(l[0])}</small></b>${esc(l[2])}</li>`).join(""):`<li class="empty">No call to listen to at this moment.</li>`;
+  const a=S.alerts.filter(a=>a.at<=at).reverse();
+  $("alerts").innerHTML=a.length?a.map(a=>`<li><b>${esc(a.subject)} <small>${time(a.at)}</small></b><small>${esc(a.message.split("What to do: ")[1].split("\n")[0])}</small></li>`).join(""):`<li class="empty">Nothing needs attention yet.</li>`;
+  draw();
+}
+
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Play"}
+$("play").addEventListener("click",()=>{
+  if(timer)return stop();
+  if(at>=S.ends)show(0);
+  $("play").textContent="Pause";
+  timer=setInterval(()=>{show(at+S.step);if(at>=S.ends)stop()},700);
+});
+$("seek").addEventListener("input",e=>{stop();show(+e.target.value)});
+$("chart").addEventListener("click",e=>{const b=$("chart").getBoundingClientRect();stop();show((e.clientX-b.left)/b.width*S.ends)});
+const size=new ResizeObserver(draw);size.observe($("chart"));
+const theme=new MutationObserver(()=>show(at));theme.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>show(at));
+show(at);
+}
+</script>
+</body>
+</html>
