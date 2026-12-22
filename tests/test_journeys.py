@@ -351,12 +351,12 @@ def test_dashboard_shows_the_waiting_caller(call):
 
 def test_dashboard_counts_calls_the_assistant_finished(call):
     c = call(phone=AIKO, talk=[turn("OrderStatus", "where is my order"), turn("Goodbye", "no thanks")])
-    assert watch(c)[2] == {"SelfServed", "Ended"}
+    assert watch(c)[2] == {"SelfServed", "AssistantShare"}
 
 
 def test_dashboard_counts_booked_callbacks(call):
     c = call(phone=TOM, staffed=0, keys={"en_busy": "1"}, talk=[turn("Support", "help")])
-    assert c.result == "callback" and watch(c)[2] == {"CallbackBooked", "Ended"}
+    assert c.result == "callback" and watch(c)[2] == {"CallbackBooked", "AssistantShare"}
 
 
 def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
@@ -369,7 +369,7 @@ def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(c
     talk = [turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes", Symptoms="no", WantsPerson="yes")]
     c = call(phone=MAYA, talk=talk)
     row, alert, metrics = watch(c)
-    assert row["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
+    assert c.attributes["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
 
 
 def test_failed_callback_is_not_counted_as_handled_by_the_assistant(call):
@@ -381,11 +381,11 @@ def test_failed_callback_is_not_counted_as_handled_by_the_assistant(call):
 # What the caller says to the assistant in each scripted call of the demo story.
 STORY = {
     "aiko": [turn("OrderStatus"), turn("Goodbye")],
-    "lucia": [turn("OrderStatus"), turn("Goodbye")],
-    "maya": [turn("OrderStatus"), turn("RecallReport", Symptoms="no")],
+    "lucia": [turn("OrderStatus"), turn("RecallReport", Symptoms="no"), turn("Goodbye")],
+    "maya": [turn("OrderStatus"), turn("RecallReport", Symptoms="no"), turn("SpeakToAgent")],
     "diego": [turn("RecallReport"), turn("RecallReport", Symptoms="yes")],
     "priya": [turn("OrderStatus"), turn("SpeakToAgent")],
-    "sam": [turn("RecallReport"), turn("RecallReport", Symptoms="no"), turn("RecallReport", Symptoms="no", BatchCode="4423"), turn("SpeakToAgent")],
+    "sam": [turn("Support", "cancel my subscription")],
     "nora": [turn("RecallReport"), turn("RecallReport", Symptoms="no"), turn("RecallReport", Symptoms="no", BatchCode="4501"), turn("Goodbye")],
 }
 
@@ -395,10 +395,9 @@ def test_demo_story_matches_the_real_assistant(call, functions, scripted):  # no
     phone = next(c["phone"] for c in load("customers") if c["customerId"] == scripted["customerId"])
     c = call(phone=phone, talk=STORY[scripted["id"]])
     assert (c.queue or "") == scripted.get("queue", "")
-    for key in ("intent", "urgency", "vipTier", "language"):
+    for key in ("intent", "vipTier", "language"):
         assert c.attributes[key] == scripted[key], key
-    if "assistantSummary" in scripted:
-        assert c.attributes["assistantSummary"] == scripted["assistantSummary"]
+    assert ("illness" in scripted) == (c.attributes["illness"] in ("yes", "unsure"))
     assert (c.attributes["assistantOutcome"] == "resolved") == (scripted["outcome"] == "SelfServed")
 
     # Lex itself asks the follow-up questions, so those come from the bot's files.

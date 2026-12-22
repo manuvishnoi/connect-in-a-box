@@ -132,20 +132,21 @@ Every page also closes by itself after an hour, or if Connect cannot show it. Th
 
 The suggested next step is the first of these that applies:
 
-1. The call is urgent: ask whether anyone is unwell.
-2. The customer has a batch with `high` severity: tell them not to eat it.
-3. The caller is unknown: ask for a name and an order number.
-4. There is an open case: ask whether this is about it.
-5. The latest order is delayed: apologize and confirm the new date.
-6. The customer is a VIP: thank them.
-7. Otherwise: ask how you can help.
+1. `illness` is `yes`: make sure they are getting medical help.
+2. The call is urgent and `illness` is not `no`: ask whether anyone is unwell.
+3. The customer has a batch with `high` severity: tell them not to eat it, and offer the refund and replacement.
+4. The caller is unknown: ask for a name and an order number.
+5. There is an open case: ask whether this is about it.
+6. The latest order is delayed: apologize and confirm the new date.
+7. The customer is a VIP: thank them.
+8. Otherwise: ask how you can help.
 
 To change this wording, edit `screen` and `next_step` in `lambda/crunch-customer/customer_lookup.py`. To change the layout, edit `ViewData` in `customer_screen.tf`.
 
 ### What it needs
 
 - **The flow `Crunch Route Call` turns it on** before the call is queued, with `UpdateContactEventHooks` and the event hook `DefaultAgentUI` set to this flow's ARN.
-- **Contact attributes:** `customerId` to find the customer, `callContactId` to reuse the call's case, and `intent`, `urgency`, and `sentiment` to describe the call. `language` is used only when the caller is unknown or a case is opened. The name and VIP level are looked up again instead of read from the attributes.
+- **Contact attributes:** `customerId` to find the customer, `callContactId` to reuse the call's case, and `intent`, `urgency`, `illness`, and `sentiment` to describe the call and suggest the next step. `language` is used only when the caller is unknown or a case is opened. The name and VIP level are looked up again instead of read from the attributes.
 - **Permission:** agents need `CustomViews.Access`. The default `Team Agent` and `Team Supervisor` profiles in `variables.tf` include it. If `terraform.tfvars` sets its own `security_profiles`, add it there.
 
 ### If something looks wrong

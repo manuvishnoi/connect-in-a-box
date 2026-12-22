@@ -18,7 +18,7 @@ Records calls, spots callers who need help while they are still on the phone, an
 | `crunch-turned-around` | The call started badly and ended well | Green |
 | `crunch-still-upset` | The call ended badly | Amber, counted under "Call back today" |
 
-Contact Lens only hears the conversation with an agent. So the function also raises a red alert, "Someone may be sick", when a caller joins a queue with `intent` set to `recall` and `urgency` to `high`, unless `assistantSummary` contains "No one is sick". Other urgent recall calls are tagged and sorted near the top, without an alert. A keypad caller who picks an urgent recall option has no summary, so they always raise the alert.
+The function raises one more red alert itself, "Someone may be sick", as soon as a caller joins a queue with `illness` set to `yes` or `unsure`. So the supervisor knows about a sick caller before an agent answers.
 
 Alerts appear in the "Callers right now" panel. Nothing is emailed, so someone has to be watching.
 
@@ -36,14 +36,14 @@ An alert is a signal for a person to check, not a diagnosis. Contact Lens can mi
 
 ## What it needs from the rest of the demo
 
-- The flow action `UpdateContactRecordingAndAnalyticsBehavior` first in the main flow, and again wherever a transfer or callback creates a new contact, with `RealTime` analytics in `en-US` and `es-US`. Without it there are no recordings and no Contact Lens alerts.
-- Contact attributes set before the call is queued: `customerId`, `customerName`, `vipTier`, `language`, `intent`, `urgency`, `assistantSummary`. Missing ones show as unknown.
+- The flow action `UpdateContactRecordingAndAnalyticsBehavior` in the main flow, right after the recording notice, and again wherever a transfer or callback creates a new contact, with `RealTime` analytics in `en-US` and `es-US`. Without it there are no recordings and no Contact Lens alerts.
+- Contact attributes set before the call is queued: `customerId`, `customerName`, `vipTier`, `language`, `intent`, `illness`. Missing ones show as unknown.
 - `assistantOutcome` set to `resolved` when the assistant finished the call. Any other call that ends before a queue counts against the assistant's share, including one where the caller got an answer and hung up without saying goodbye.
 - `callbackRequested` set to `true` when a caller takes a callback. Without it the call counts as abandoned.
 - Queues named `Orders`, `Support`, `VIP`, and `Recall`, with Spanish versions ending in ` ES`. The dashboard finds them by name.
 - No other `aws_connect_instance_storage_config` for `CALL_RECORDINGS`.
 
-This part sets the contact attribute `sentiment` to `negative` when a caller is upset or reports an illness to an agent, and to `positive` once they calm down.
+This part sets the contact attribute `sentiment` to `negative` when a red or amber Contact Lens rule fires, and to `positive` when a green one does.
 
 ## Settings
 
@@ -62,7 +62,7 @@ US East (N. Virginia) list prices, checked on 2026-12-22, before tax and free ti
 | Encryption key | $1.00 a month, whether or not you use the demo |
 | Recall surge alarm | $0.10 a month, or nothing within the free 10 |
 | Dashboard | Nothing for an account's first 3 dashboards, then $3.00 a month |
-| Custom metrics | About 1 cent for each simulated run |
+| Custom metrics | 1 to 2 cents for each simulated run |
 | Functions, table, events, storage | Under 10 cents a month at demo volume |
 | Real calls | $0.038 a minute with recording and Contact Lens included, plus phone charges |
 
