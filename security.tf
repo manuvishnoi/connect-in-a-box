@@ -14,6 +14,11 @@ locals {
     { for name, profile in aws_connect_security_profile.this : name => profile.security_profile_id },
     { for name, profile in data.aws_connect_security_profile.existing : name => profile.security_profile_id }
   )
+
+  routing_profile_ids = merge(
+    { for name, profile in aws_connect_routing_profile.routing : name => profile.routing_profile_id },
+    { for name, profile in data.aws_connect_routing_profile.existing : name => profile.routing_profile_id }
+  )
 }
 
 resource "aws_connect_security_profile" "this" {
@@ -39,7 +44,11 @@ data "aws_connect_security_profile" "existing" {
 }
 
 data "aws_connect_routing_profile" "existing" {
-  for_each = toset([for user in var.users : user.routing_profile])
+  # Leaves out the profiles that Terraform creates in routing.tf.
+  for_each = setsubtract(
+    toset([for user in var.users : user.routing_profile]),
+    keys(local.routing_profiles)
+  )
 
   instance_id = aws_connect_instance.this.id
   name        = each.value
@@ -51,7 +60,7 @@ resource "aws_connect_user" "this" {
   instance_id          = aws_connect_instance.this.id
   name                 = each.key
   password             = var.identity_management_type == "CONNECT_MANAGED" ? lookup(var.user_passwords, each.key, null) : null
-  routing_profile_id   = data.aws_connect_routing_profile.existing[each.value.routing_profile].routing_profile_id
+  routing_profile_id   = local.routing_profile_ids[each.value.routing_profile]
   security_profile_ids = [for name in each.value.security_profiles : local.security_profile_ids[name]]
 
   identity_info {
