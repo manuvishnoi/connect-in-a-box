@@ -108,7 +108,7 @@ The assistant answers an order question with no agent involved.
 - 0:34 **Assistant:** Your order 20409 is on its way. It should arrive on [tomorrow's date]. Is there anything else I can help with?
 - 0:48 **Aiko:** No, thanks.
 - 0:51 **Assistant:** Thanks for calling Crunch Co.
-- 0:54 **Assistant:** Thank you for calling Crunch Co. Goodbye.
+- 0:54 **Assistant:** Goodbye.
 
 ### Lucía Benítez (Spanish, C1004, platinum VIP, order status)
 
@@ -121,7 +121,7 @@ The same thing in Spanish. It knows Lucía's number, so there is no language men
 - 3:11 **Assistant:** Su pedido 20419 está en reparto hoy. ¿Hay algo más en lo que le pueda ayudar?
 - 3:21 **Lucía:** No, gracias.
 - 3:24 **Assistant:** Gracias por llamar a Crunch Co.
-- 3:27 **Assistant:** Gracias por llamar a Crunch Co. Hasta luego.
+- 3:27 **Assistant:** Hasta luego.
 
 ### Maya Okafor (English, C1001, platinum VIP, recall)
 
@@ -228,7 +228,7 @@ The assistant tells a worried customer that their bag is not part of the recall,
 - 6:26 **Assistant:** I heard batch 4501. That batch is not part of the recall. If that's not the number on your bag, say check my batch number. Is there anything else I can help with?
 - 6:42 **Nora:** No, thanks.
 - 6:45 **Assistant:** Thanks for calling Crunch Co.
-- 6:49 **Assistant:** Thank you for calling Crunch Co. Goodbye.
+- 6:49 **Assistant:** Goodbye.
 
 ## What a full run costs in real calls
 

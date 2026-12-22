@@ -25,7 +25,7 @@
         [34, "Assistant", "Your order 20409 is on its way. It should arrive on [tomorrow's date]. Is there anything else I can help with?"],
         [48, "Aiko", "No, thanks."],
         [51, "Assistant", "Thanks for calling Crunch Co."],
-        [54, "Assistant", "Thank you for calling Crunch Co. Goodbye."]
+        [54, "Assistant", "Goodbye."]
       ]
     },
     {
@@ -41,7 +41,7 @@
         [191, "Assistant", "Su pedido 20419 está en reparto hoy. ¿Hay algo más en lo que le pueda ayudar?"],
         [201, "Lucía", "No, gracias."],
         [204, "Assistant", "Gracias por llamar a Crunch Co."],
-        [207, "Assistant", "Gracias por llamar a Crunch Co. Hasta luego."]
+        [207, "Assistant", "Hasta luego."]
       ]
     },
     {
@@ -140,7 +140,7 @@
         [386, "Assistant", "I heard batch 4501. That batch is not part of the recall. If that's not the number on your bag, say check my batch number. Is there anything else I can help with?"],
         [402, "Nora", "No, thanks."],
         [405, "Assistant", "Thanks for calling Crunch Co."],
-        [409, "Assistant", "Thank you for calling Crunch Co. Goodbye."]
+        [409, "Assistant", "Goodbye."]
       ]
     }
   ],

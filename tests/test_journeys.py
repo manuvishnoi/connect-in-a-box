@@ -210,13 +210,14 @@ def test_attributes_are_set_by_someone(rendered):
 def test_aiko_gets_an_answer_without_an_agent(call, cases):
     c = call(phone=AIKO, talk=[turn("OrderStatus", "where is my order"), turn("Goodbye", "no thanks")])
     check(c, "hung up")
+    assert heard(c).count("Thank") == 1 and c.said[-1][1] == "Goodbye."
     assert "Hi Aiko" in heard(c) and "2 0 4 0 9 is on its way" in heard(c)
     assert not cases()
 
 
 def test_maya_learns_her_order_is_recalled(call, cases):
     c = call(phone=MAYA, talk=[turn("OrderStatus", "where is my order"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes please", Symptoms="no", WantsPerson="yes")])
-    check(c, "queued", "Recall", "1")
+    check(c, "queued", "Recall", "2")
     [case] = cases()
     assert c.attributes["caseId"] == case["caseId"] and case["batchId"] == "LOT-4417" and case["customerId"] == "C1001"
     screen = c.agent_screen()
@@ -229,8 +230,8 @@ def test_the_agent_reuses_the_assistants_case(call, cases):
     assert again["created"] == "false" and again["caseId"] == c.attributes["caseId"] and len(cases()) == 1
 
 
-def test_sick_caller_is_urgent_even_when_closed(call, cases):
-    c = call(phone=TOM, open_=False, staffed=0, talk=[turn("RecallReport", "I got sick", Symptoms="yes")])
+def test_sick_caller_is_first_even_with_nobody_staffed(call, cases):
+    c = call(phone=TOM, staffed=0, talk=[turn("RecallReport", "I got sick", Symptoms="yes")])
     check(c, "queued", "Recall", "1")
     assert "9 1 1" in heard(c) and cases()[0]["illness"]
 
@@ -243,7 +244,7 @@ def test_wrong_date_batch_ends_with_the_assistant(call, cases):
 
 
 def test_priya_the_gold_customer_asks_for_a_person(call):
-    c = call(phone=PRIYA, open_=False, talk=[turn("OrderStatus", "where is my order"), turn("SpeakToAgent", "a person")])
+    c = call(phone=PRIYA, talk=[turn("OrderStatus", "where is my order"), turn("SpeakToAgent", "a person")])
     check(c, "queued", "VIP", "3")
     assert "delayed" in heard(c)
 
@@ -355,7 +356,7 @@ def test_dashboard_counts_calls_the_assistant_finished(call):
 
 
 def test_dashboard_counts_booked_callbacks(call):
-    c = call(phone=TOM, open_=False, keys={"en_closed": "1"}, talk=[turn("Support", "help")])
+    c = call(phone=TOM, staffed=0, keys={"en_busy": "1"}, talk=[turn("Support", "help")])
     assert c.result == "callback" and watch(c)[2] == {"CallbackBooked", "Ended"}
 
 
@@ -372,8 +373,9 @@ def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(c
     assert row["urgency"] == "high" and not row.get("safety") and not alert and "SafetyReports" not in metrics
 
 
-def test_closed_line_is_not_counted_as_handled_by_the_assistant(call):
-    c = call(phone=TOM, open_=False, talk=[turn("Support", "help")])
+def test_failed_callback_is_not_counted_as_handled_by_the_assistant(call):
+    keys = {"en_busy": "1", "en_number": "2", "en_number_enter": ["1"] * 3}
+    c = call(phone=TOM, staffed=0, keys=keys, talk=[turn("Support", "help")])
     assert c.result == "hung up" and "SelfServed" not in watch(c)[2]
 
 
@@ -424,8 +426,8 @@ def test_known_batch_stays_urgent_if_the_assistant_cannot_open_the_case(call, ca
     talk = [turn("RecallReport", "lot 4417", BatchCode="4417"), turn("RecallReport", "no", Symptoms="no", BatchCode="4417")]
     c = call(phone=NORA, talk=talk)
     [case] = cases()
-    assert case["batchId"] == "LOT-4417"
-    check(c, "queued", "Recall", "1")
+    assert case["batchId"] == "LOT-4417" and case["urgency"] == "high"
+    check(c, "queued", "Recall", "2")
 
 
 def test_lookup_failure_still_routes(call):

@@ -1,115 +1,45 @@
-# Hours, queues, and routing profiles for the Crunch Co. demo. The flows are in
-# routing_flows.tf.
+# Queues, the demo agent's routing profile, and the phone number for the Crunch
+# Co. demo. The flows are in routing_flows.tf.
 
 locals {
-  # The closed message in routing_flows.tf says these hours out loud, in Eastern
-  # time. Change both together.
-  routing_hours = {
-    # Orders and Support close in the evening. Recall and VIP never close.
-    "Crunch Store Hours" = {
-      description = "Weekdays 8 AM to 8 PM, Saturday 10 AM to 6 PM"
-      days = merge(
-        { for day in ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"] : day => [8, 20] },
-        { SATURDAY = [10, 18] }
-      )
-    }
-    "Crunch Always Open" = {
-      description = "Every hour of every day"
-      # Midnight to midnight is how Amazon Connect writes a full day.
-      days = { for day in ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] : day => [0, 0] }
-    }
+  # An agent takes contacts from the lowest priority number first.
+  routing_topics = {
+    recall  = { name = "Recall", description = "Customers with recalled snacks", priority = 1 }
+    vip     = { name = "VIP", description = "Gold and platinum customers", priority = 2 }
+    orders  = { name = "Orders", description = "Order status and new orders", priority = 3 }
+    support = { name = "Support", description = "Everything else", priority = 3 }
   }
 
   # The AWS provider cannot give agents language proficiencies, so each language
-  # has its own queues and the routing profile is what says who speaks Spanish.
-  routing_topics = {
-    orders  = { name = "Orders", description = "Order status and new orders", hours = "Crunch Store Hours" }
-    support = { name = "Support", description = "Everything that is not an order or the recall", hours = "Crunch Store Hours" }
-    vip     = { name = "VIP", description = "Gold and platinum customers", hours = "Crunch Always Open" }
-    recall  = { name = "Recall", description = "Customers with recalled snacks", hours = "Crunch Always Open" }
-  }
-
+  # has its own queues.
   routing_queues = merge([
     for key, topic in local.routing_topics : {
       (key)       = merge(topic, { description = "${topic.description}, in English" })
       "${key}_es" = merge(topic, { name = "${topic.name} ES", description = "${topic.description}, in Spanish" })
     }
   ]...)
-
-  # [priority, delay in seconds]. An agent gets the lowest priority number
-  # first. The delay is how long a contact waits before this team may help out.
-  routing_profiles = {
-    "Crunch Orders" = {
-      description = "Order takers. Help with support, then with a recall surge."
-      default     = "orders"
-      queues      = { orders = [1, 0], support = [2, 30], recall = [3, 60] }
-    }
-    "Crunch Support" = {
-      description = "Support agents. Join a recall surge before they help with orders."
-      default     = "support"
-      queues      = { support = [1, 0], recall = [2, 30], orders = [3, 60] }
-    }
-    "Crunch Bilingual" = {
-      description = "English and Spanish speakers. Spanish first, English when it is quiet."
-      default     = "support_es"
-      queues = {
-        recall_es  = [1, 0]
-        vip_es     = [1, 0]
-        support_es = [2, 0]
-        orders_es  = [2, 0]
-        recall     = [3, 30]
-        support    = [4, 45]
-        orders     = [4, 45]
-      }
-    }
-    "Crunch VIP Desk" = {
-      description = "Looks after gold and platinum customers. Backs up the recall team."
-      default     = "vip"
-      queues      = { vip = [1, 0], recall = [2, 20] }
-    }
-    "Crunch Recall Response" = {
-      description = "The recall team. Takes VIP overflow when no recall calls wait."
-      default     = "recall"
-      queues      = { recall = [1, 0], vip = [2, 45] }
-    }
-    "Crunch Demo Agent" = {
-      description = "Takes every queue, so one person can show the whole demo."
-      default     = "support"
-      queues = {
-        recall     = [1, 0]
-        recall_es  = [1, 0]
-        vip        = [2, 0]
-        vip_es     = [2, 0]
-        support    = [3, 0]
-        support_es = [3, 0]
-        orders     = [3, 0]
-        orders_es  = [3, 0]
-      }
-    }
-  }
 }
 
 resource "aws_connect_hours_of_operation" "routing" {
-  for_each = local.routing_hours
-
   instance_id = aws_connect_instance.this.id
-  name        = each.key
-  description = each.value.description
+  name        = "Crunch Always Open"
+  description = "Every hour of every day"
   time_zone   = "America/New_York"
 
   dynamic "config" {
-    for_each = each.value.days
+    for_each = toset(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"])
 
     content {
-      day = config.key
+      day = config.value
 
+      # Midnight to midnight is how Amazon Connect writes a full day.
       start_time {
-        hours   = config.value[0]
+        hours   = 0
         minutes = 0
       }
 
       end_time {
-        hours   = config.value[1]
+        hours   = 0
         minutes = 0
       }
     }
@@ -122,22 +52,20 @@ resource "aws_connect_queue" "routing" {
   instance_id           = aws_connect_instance.this.id
   name                  = each.value.name
   description           = each.value.description
-  hours_of_operation_id = aws_connect_hours_of_operation.routing[each.value.hours].hours_of_operation_id
+  hours_of_operation_id = aws_connect_hours_of_operation.routing.hours_of_operation_id
 
   outbound_caller_config {
     outbound_caller_id_name      = "Crunch Co"
-    outbound_caller_id_number_id = var.routing_caller_id_number_id
+    outbound_caller_id_number_id = one(aws_connect_phone_number.routing[*].id)
     outbound_flow_id             = aws_connect_contact_flow.routing_callback_whisper.contact_flow_id
   }
 }
 
 resource "aws_connect_routing_profile" "routing" {
-  for_each = local.routing_profiles
-
   instance_id               = aws_connect_instance.this.id
-  name                      = each.key
-  description               = each.value.description
-  default_outbound_queue_id = aws_connect_queue.routing[each.value.default].queue_id
+  name                      = "Crunch Demo Agent"
+  description               = "Takes every queue, so one person can show the whole demo."
+  default_outbound_queue_id = aws_connect_queue.routing["support"].queue_id
 
   media_concurrencies {
     channel     = "VOICE"
@@ -145,20 +73,39 @@ resource "aws_connect_routing_profile" "routing" {
   }
 
   dynamic "queue_configs" {
-    for_each = each.value.queues
+    for_each = local.routing_queues
 
     content {
       channel  = "VOICE"
-      priority = queue_configs.value[0]
-      delay    = queue_configs.value[1]
+      priority = queue_configs.value.priority
+      delay    = 0
       queue_id = aws_connect_queue.routing[queue_configs.key].queue_id
     }
   }
 }
 
-output "routing_main_flow_id" {
-  description = "ID of the Crunch Co. main inbound flow. Point a phone number at it to take calls."
-  value       = aws_connect_contact_flow.routing_main.contact_flow_id
+# Claiming a number starts a daily charge, so it is off by default. A released
+# number may be gone for good, so keep it between demos and only unlink it.
+resource "aws_connect_phone_number" "routing" {
+  count = var.routing_phone_number ? 1 : 0
+
+  target_arn   = aws_connect_instance.this.arn
+  country_code = "US"
+  type         = "DID"
+  description  = "Crunch Co. demo line"
+}
+
+resource "aws_connect_phone_number_contact_flow_association" "routing" {
+  count = var.routing_phone_number && var.routing_phone_number_linked ? 1 : 0
+
+  instance_id     = aws_connect_instance.this.id
+  phone_number_id = aws_connect_phone_number.routing[0].id
+  contact_flow_id = aws_connect_contact_flow.routing_main.contact_flow_id
+}
+
+output "routing_phone_number" {
+  description = "Number to call for the Crunch Co. demo, or null if none is claimed."
+  value       = one(aws_connect_phone_number.routing[*].phone_number)
 }
 
 output "routing_queue_ids" {
