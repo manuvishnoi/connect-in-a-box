@@ -13,6 +13,9 @@ INTENTS = ("order_status", "new_order", "support", "recall")
 KEEP_DAYS = 30
 MAX_ATTEMPTS = 5
 
+# How serious a report is. A repeat call changes a case only if it ranks higher.
+NORMAL, URGENT, MAYBE_SICK, SICK = range(4)
+
 
 def handler(event, context):
     request = common.Request(event)
@@ -25,17 +28,22 @@ def handler(event, context):
     reported = request.get("illness").lower()
     illness = reported in ("true", "yes")
     batch = common.BATCHES.get(common.normalize_batch_id(request.get("batchId")))
-    urgent = (
-        illness
-        or reported == "unsure"
-        or request.get("urgency").lower() == "high"
-        or (intent == "recall" and batch is not None and batch["severity"] == "high")
-    )
+    if illness:
+        seriousness = SICK
+    elif reported == "unsure":
+        seriousness = MAYBE_SICK
+    elif request.get("urgency").lower() == "high" or (
+        intent == "recall" and batch is not None and batch["severity"] == "high"
+    ):
+        seriousness = URGENT
+    else:
+        seriousness = NORMAL
 
     case = {
         "status": "open",
         "intent": intent,
-        "urgency": "high" if urgent else "normal",
+        "urgency": "high" if seriousness > NORMAL else "normal",
+        "seriousness": seriousness,
         "illness": illness,
         "summary": request.get("summary")[:500] or f"Caller asked about: {intent.replace('_', ' ')}",
         "orderId": common.normalize_order_id(request.get("orderId")),
@@ -94,15 +102,14 @@ def save(case):
 
 
 def escalate(cases, existing, case):
-    """A repeat call can make a case urgent, but never less urgent."""
-    if case["urgency"] != "high" or (existing["urgency"] == "high" and not case["illness"]):
+    """A more serious report replaces the summary, which may say no one is sick."""
+    if case["seriousness"] <= existing["seriousness"]:
         return existing
     return cases.update_item(
         Key={"caseId": existing["caseId"]},
-        UpdateExpression="SET urgency = :high, illness = :illness",
+        UpdateExpression="SET urgency = :urgency, illness = :illness, seriousness = :seriousness, summary = :summary",
         ExpressionAttributeValues={
-            ":high": "high",
-            ":illness": bool(existing["illness"] or case["illness"]),
+            f":{name}": case[name] for name in ("urgency", "illness", "seriousness", "summary")
         },
         ReturnValues="ALL_NEW",
     )["Attributes"]

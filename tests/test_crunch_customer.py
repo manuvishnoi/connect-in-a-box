@@ -231,6 +231,21 @@ def test_repeat_call_can_only_raise_urgency(functions):
     assert (raised["urgency"], after["urgency"]) == ("high", "high")
 
 
+def test_a_more_serious_report_replaces_the_summary(functions):
+    def report(summary, **parameters):
+        event = flow_event("+13125550105", intent="recall", batchId="4417", summary=summary, **parameters)
+        case_id = functions["case"](event, None)["caseId"]
+        case = boto3.resource("dynamodb").Table("cases").get_item(Key={"caseId": case_id})["Item"]
+        return case["summary"], case["illness"], case["urgency"]
+
+    assert report("No one is sick.", illness="no") == ("No one is sick.", False, "high")
+    assert report("Not clear.", illness="unsure") == ("Not clear.", False, "high")
+    assert report("Someone is sick.", illness="yes") == ("Someone is sick.", True, "high")
+    # Later, less serious reports and retries change nothing.
+    for illness in ("no", "unsure", "yes"):
+        assert report("Something else.", illness=illness) == ("Someone is sick.", True, "high")
+
+
 def test_unknown_caller_case_keeps_only_the_last_digits(functions):
     result = functions["case"](flow_event("+12025550150", intent="nonsense"), None)
     assert (result["customerId"], result["intent"]) == ("", "support")

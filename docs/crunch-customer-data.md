@@ -69,7 +69,7 @@ Looks up one order.
 
 ## crunch-create-case
 
-Opens a case. It is safe to call twice: the same `contactId` and `intent` return the same case.
+Opens a case. It is safe to call twice: the same `contactId` and `intent` return the same case. If the later call is more serious, the case takes its urgency, illness, and summary. From least to most serious: normal, urgent, possible illness, illness. A less serious call changes nothing.
 
 | Input | Required | Notes |
 | --- | --- | --- |
