@@ -96,8 +96,8 @@ A security profile decides what a user can see and do. Each default profile copi
 | Profile | Copies |
 | --- | --- |
 | `Team Admin` | `Admin` |
-| `Team Supervisor` | `CallCenterManager`, without releasing phone numbers or deleting flows, flow modules, or call recordings |
-| `Team Agent` | `Agent` |
+| `Team Supervisor` | `CallCenterManager`, without managing users or security profiles, releasing phone numbers, or deleting flows, flow modules, or call recordings |
+| `Team Agent` | `Agent`, without making outbound calls |
 
 The names differ from the built-in ones because Amazon Connect already uses `Admin` and `Agent`.
 
@@ -106,9 +106,11 @@ To change them, set `security_profiles` in `terraform.tfvars`. Your value replac
 ```hcl
 security_profiles = {
   "Team Agent" = {
-    description  = "Handles contacts in the Contact Control Panel"
-    base_profile = "Agent"
-    permissions  = ["CustomerProfiles.View"]
+    description          = "Handles contacts in the Contact Control Panel"
+    base_profile         = "Agent"
+    permissions          = ["CustomViews.Access", "CustomerProfiles.View"]
+    # Keep this unless agents should be able to call out.
+    excluded_permissions = ["OutboundCallAccess"]
   }
 }
 ```
