@@ -334,7 +334,7 @@ def recall(turn, batch_unknown=False):
     case = open_case(turn, summary)
     if not case:
         return turn.transfer(summary, *advice, turn.text("recall_transfer"))
-    turn.attrs["assistantSummary"] = f"{summary} Refund case {case['caseId']} is open."
+    turn.attrs["assistantSummary"] = summary
     advice.append(case.get("spokenSummary"))
     if severity == "high":
         return turn.ask("WantsPerson", *advice, turn.text("offer_person"))

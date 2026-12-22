@@ -351,7 +351,8 @@ def test_illness_told_to_the_assistant_alerts_the_supervisor(call):
 
 
 def test_recalled_batch_with_no_one_sick_is_urgent_but_raises_no_illness_alert(call):
-    c = call(phone=MAYA, talk=[turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no")])
+    talk = [turn("OrderStatus"), turn("RecallReport", "no", Symptoms="no"), turn("RecallReport", "yes", Symptoms="no", WantsPerson="yes")]
+    c = call(phone=MAYA, talk=talk)
     row, alerts, metrics = watch(c)
     assert row["urgency"] == "high" and not row.get("safety") and not alerts and "SafetyReports" not in metrics
 
