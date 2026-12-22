@@ -91,20 +91,73 @@ Opens a case. It is safe to call twice: the same `contactId` and `intent` return
 
 ## Agent's screen
 
-`aws_connect_contact_flow.crunch_agent_screen` shows the agent who is calling and lets them open a case. The main flow turns it on, before the contact is queued:
+The flow `Crunch Agent Screen` shows the agent who is calling and lets them open a case. It is defined in `customer_screen.tf` as `aws_connect_contact_flow.crunch_agent_screen`.
 
-```json
-{
-  "Type": "UpdateContactEventHooks",
-  "Parameters": {
-    "EventHooks": { "DefaultAgentUI": "<aws_connect_contact_flow.crunch_agent_screen.arn>" }
-  }
-}
+It opens as soon as the call is offered to the agent, before they answer. Connect runs it as a separate contact next to the call, so nothing on this screen changes what the caller hears.
+
+```mermaid
+flowchart TD
+  start([Call offered to an agent]) --> lookup[Look up the customer]
+  lookup -->|works| customer[Show the customer]
+  lookup -->|breaks| lookupFailed[Show: Customer details did not load]
+  lookupFailed -->|Try again| lookup
+  customer -->|Open a case| create[Open the case]
+  create -->|works| case[Show the case number]
+  create -->|breaks| caseFailed[Show: The case was not opened]
+  case -->|Back to customer| lookup
+  caseFailed -->|Back to customer| lookup
 ```
 
-It reads the contact attributes `customerId`, `customerName`, `vipTier`, `language`, `intent`, `urgency`, `sentiment`, and `callContactId`.
+Every page also closes by itself after an hour, or if Connect cannot show it. The names below are the step identifiers in the flow.
 
-Agents need the `CustomViews.Access` permission to see it. The default `Team Agent` and `Team Supervisor` profiles in `variables.tf` include it. If `terraform.tfvars` sets its own `security_profiles`, add it there.
+| Step | What it does |
+| --- | --- |
+| `lookup` | Calls crunch-customer-lookup, which finds the customer through the `customerId` attribute. It runs again whenever the agent goes back, so a new case appears. |
+| `show-customer` | Shows the page described below, with one button, **Open a case**. A caller we don't recognize gets the same page, headed "Unknown caller". |
+| `create-case` | Calls crunch-create-case with the call's own contact ID, and the customer's recalled order and batch if there are any. If the call already has a case for the same reason, that case is reused. |
+| `show-case` | Shows the case number to give the caller, with its reason and urgency. |
+| `show-lookup-failed`, `show-case-failed` | Tell the agent what to do instead. They wait for a button press, so a broken function cannot make the flow loop by itself. |
+| `close` | Ends the screen, not the call. |
+
+### What the customer page shows
+
+| Part of the page | Content |
+| --- | --- |
+| Heading | The customer's name, or "Unknown caller" |
+| Under the heading | One suggested next step |
+| Top bar | Customer ID, VIP level, language, urgency |
+| This call | Reason for the call, and mood if it was measured before the call reached the agent |
+| Recall | The most serious recalled batch in their orders, why, and what to offer |
+| Customer | City, customer since, total spent, latest order, open case |
+
+The suggested next step is the first of these that applies:
+
+1. The call is urgent: ask whether anyone is unwell.
+2. The customer has a batch with `high` severity: tell them not to eat it.
+3. The caller is unknown: ask for a name and an order number.
+4. There is an open case: ask whether this is about it.
+5. The latest order is delayed: apologize and confirm the new date.
+6. The customer is a VIP: thank them.
+7. Otherwise: ask how you can help.
+
+To change this wording, edit `screen` and `next_step` in `lambda/crunch-customer/customer_lookup.py`. To change the layout, edit `ViewData` in `customer_screen.tf`.
+
+### What it needs
+
+- **The main flow turns it on** before the call is queued, with `UpdateContactEventHooks` and the event hook `DefaultAgentUI` set to this flow's ARN.
+- **Contact attributes:** `customerId` to find the customer, `callContactId` to reuse the call's case, and `intent`, `urgency`, and `sentiment` to describe the call. `language` is used only when the caller is unknown or a case is opened. The name and VIP level are looked up again instead of read from the attributes.
+- **Permission:** agents need `CustomViews.Access`. The default `Team Agent` and `Team Supervisor` profiles in `variables.tf` include it. If `terraform.tfvars` sets its own `security_profiles`, add it there.
+
+### If something looks wrong
+
+| What you see | Likely cause |
+| --- | --- |
+| No screen at all | The agent lacks `CustomViews.Access`, or the main flow did not set the event hook |
+| "Unknown caller" for a known customer | `customerId` was not saved on the call, or the screen's contact did not receive the call's attributes |
+| "Customer details did not load" | crunch-customer-lookup failed. See the log group `/aws/lambda/crunch-customer-lookup`. |
+| "The case was not opened" | crunch-create-case failed. See the log group `/aws/lambda/crunch-create-case`. |
+
+This screen has not run in a live instance yet. The first live test should confirm that it opens and that it receives the call's attributes.
 
 ## Demo callers
 
