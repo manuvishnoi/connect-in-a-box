@@ -262,7 +262,6 @@ def test_stranger_asks_about_an_order(call):
     assert c.attributes["orderId"] == "CR-20421" and c.agent_screen()["Customer"] == "Not recognized"
 
 
-@pytest.mark.xfail(strict=True, reason="customer data: a repeat case keeps its old summary, which says no one is sick")
 def test_caller_who_remembers_an_illness_later_is_urgent_and_the_case_says_so(call, cases):
     talk = [
         turn("RecallReport", "lot 4417", BatchCode="4417"),
