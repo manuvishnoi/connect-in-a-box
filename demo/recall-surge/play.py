@@ -142,10 +142,6 @@ def rehearse(story):
     start = datetime(2026, 1, 6, 15, 0, tzinfo=timezone.utc)
     events = build_events(story, lambda at: start + timedelta(seconds=at))
     store, alerts, totals, waits = MemoryStore(), [], {}, []
-    now = {"at": 0}
-
-    def publish(subject, message, level):
-        alerts.append({"at": now["at"], "subject": subject.replace("[DEMO] ", ""), "level": level, "message": message})
 
     def emit(line):
         data = json.loads(line)
@@ -156,12 +152,20 @@ def rehearse(story):
             else:
                 totals[name] = totals.get(name, 0) + data[name]
 
-    app = insights.Insights(store, publish, emit)
+    app = insights.Insights(store, emit)
     frames, position = [], 0
     for at in range(0, story["ends"] + 1, FRAME_SECONDS):
         while position < len(events) and events[position][0] <= at:
-            now["at"], event = events[position]
-            app.handle(event, insights.DemoDirectory(event["detail"]["demo"]))
+            happened, event = events[position]
+            detail = event["detail"]
+            contact_id = detail.get("contactId") or insights.last_part(detail["contactArn"])
+            before = store.get(contact_id)
+            app.handle(event, insights.DemoDirectory(detail["demo"]))
+            row = store.get(contact_id)
+            if row.get("lastAlert") != before.get("lastAlert") and row["lastAlertLevel"] != "good":
+                name = row.get("customerName", "Unknown caller")
+                tier = f" ({row['vipTier']} VIP)" if "vipTier" in row else ""
+                alerts.append({"at": happened, "subject": f"{row['lastAlert']}: {name}{tier}", "level": row["lastAlertLevel"]})
             position += 1
         clock = int(start.timestamp()) + at
         rows = store.all()
@@ -198,6 +202,32 @@ def clock(at):
     return f"{at // 60}:{at % 60:02d}"
 
 
+def goals(story, totals):
+    """The demo's service goals, with what the story's calls did."""
+
+    def share(part, whole):
+        return f"{len(part)} of {len(whole)} ({100 * len(part) / len(whole):.0f}%)"
+
+    calls = [call for call in story["calls"] if not call.get("callback")]
+    recall = [call for call in calls if call["intent"] == "recall"]
+    others = [call for call in calls if call["intent"] != "recall"]
+    line = [call for call in recall if "queued" in call]
+    sick = [call["answered"] - call["queued"] for call in line if insights.may_be_sick(call)]
+    quick = [call for call in line if "answered" in call and call["answered"] - call["queued"] <= 120]
+
+    def resolved(group):
+        return share([call for call in group if call["outcome"] == "SelfServed"], group)
+
+    return [
+        ("A sick caller reaches a person within 30 seconds", f"{max(sick)} seconds"),
+        ("80% of calls in the recall line are answered within 2 minutes", share(quick, line)),
+        ("Under 10% of them hang up waiting", share([call for call in line if call["outcome"] == "Abandoned"], line)),
+        ("The assistant resolves 60% of calls that aren't about the recall", resolved(others)),
+        ("The assistant resolves 30% of recall calls", resolved(recall)),
+        ("3 of 4 upset callers calm down", f"{totals['Recovered']} of {totals['UpsetCallers']}"),
+    ]
+
+
 def script(story, path):
     result = rehearse(story)
     totals, waits = result["totals"], result["waits"]
@@ -215,7 +245,7 @@ def script(story, path):
         "| --- | --- | --- |",
         "| What it shows | The full surge, with every alert, on the live dashboard | One or two callers, from greeting to agent |",
         "| What you need | An AWS sign-in on this computer | A phone, and someone signed in as an agent |",
-        "| What it proves | Alerts, dashboard, metrics, alarms | The voice assistant, routing, recording, and Contact Lens |",
+        "| What it proves | Alerts, dashboard, metrics, and the recall surge alarm | The voice assistant, routing, recording, and Contact Lens |",
         "",
         "Use both: start the simulated surge, then call in yourself while the dashboard is busy.",
         "",
@@ -223,10 +253,12 @@ def script(story, path):
         "",
         "## Before you start",
         "",
-        "1. Open the dashboard. `terraform output supervisor_dashboard_url` prints its address. Set auto refresh to 10 seconds.",
-        "2. The first time, CloudWatch asks for permission to run the function that draws \"Callers right now\". Allow it.",
-        "3. Sign in to Amazon Connect as an agent in a second window if you plan to make real calls.",
-        "4. Start the story:",
+        "1. Sign in to the AWS console as a limited user, never as root, because the audience sees your screen. The user needs the AWS policy `CloudWatchReadOnlyAccess`, and permission for `lambda:InvokeFunction` on `crunch-live-widget`.",
+        "2. Open the dashboard. `terraform output supervisor_dashboard_url` prints its address. Set auto refresh to 10 seconds.",
+        "3. The first time, CloudWatch asks for permission to run the function that draws \"Callers right now\". Allow it.",
+        "4. If you plan to make real calls, sign in to Amazon Connect as an agent in a second window, and make one warm-up call. The first call after a quiet spell may start with a few seconds of silence.",
+        "5. Delete the cases your rehearsals opened: in the DynamoDB console, open the table `crunch-cases` and choose **Explore table items**. Otherwise they stay open for 30 days and show on the agent's screen.",
+        "6. Start the story:",
         "",
         "   ```bash",
         "   python3 demo/recall-surge/play.py send",
@@ -266,6 +298,14 @@ def script(story, path):
         f"{totals['Abandoned']} callers who hung up waiting, {totals['CallbackBooked']} callback booked, "
         f"{totals['UpsetCallers']} upset callers of whom {totals['Recovered']} calmed down. "
         f"The longest wait before an agent answered was {clock(max(waits))}.",
+        "",
+        "## Goals against results",
+        "",
+        "The results come from the scripted story above. They show how to read the goals, not how a real contact center would do.",
+        "",
+        "| Goal | In the story |",
+        "| --- | --- |",
+        *(f"| {goal} | {result} |" for goal, result in goals(story, totals)),
         "",
         "## The calls, word for word",
         "",

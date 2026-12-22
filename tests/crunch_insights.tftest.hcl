@@ -42,20 +42,4 @@ run "supervisor_view" {
     condition     = aws_s3_bucket.recordings.bucket == "crunch-test-recordings-123456789012"
     error_message = "The bucket name should include the instance and account."
   }
-
-  assert {
-    condition     = length(aws_sns_topic_subscription.supervisor_email) == 0
-    error_message = "No one should get email unless alert_emails is set."
-  }
-}
-
-run "email_alerts" {
-  variables {
-    alert_emails = ["supervisor@example.com"]
-  }
-
-  assert {
-    condition     = length(aws_sns_topic_subscription.supervisor_email) == 1
-    error_message = "Each address needs a subscription."
-  }
 }

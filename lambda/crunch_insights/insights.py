@@ -13,7 +13,6 @@ reads, and prints metrics that CloudWatch turns into charts and alarms.
 
 import json
 import os
-import unicodedata
 from datetime import datetime, timezone
 
 DEMO_SOURCE = "crunch.demo"
@@ -34,35 +33,31 @@ EVENT_STAGE = {
 # the caller told the assistant or the keypad menu before that.
 TOLD_ASSISTANT = "TOLD_ASSISTANT"
 
-# Contact Lens rule action name -> what it means. "level" decides whether the
-# supervisor is alerted, "mood" is what the dashboard shows from then on.
+# Contact Lens rule action name -> what it means. "level" is how the
+# dashboard marks it, "mood" is what the dashboard shows from then on.
 ALERTS = {
     TOLD_ASSISTANT: {
         "level": "critical",
         "metric": "SafetyReports",
         "title": "Someone may be sick",
-        "advice": "Make sure this call is answered next, and join it.",
     },
     "SAFETY_REPORT": {
         "level": "critical",
         "mood": "upset",
         "metric": "SafetyReports",
         "title": "Possible illness reported",
-        "advice": "Join the call now and make sure a high-urgency case is open.",
     },
     "UPSET_CALLER": {
         "level": "warning",
         "mood": "upset",
         "metric": "UpsetCallers",
         "title": "Upset caller",
-        "advice": "Listen in and message the agent if they need help.",
     },
     "WANTS_MANAGER": {
         "level": "warning",
         "mood": "upset",
         "metric": "ManagerRequests",
         "title": "Caller asked for a manager or wants to leave",
-        "advice": "Offer to take over the call.",
     },
     "CALLER_CALMER": {
         "level": "good",
@@ -82,7 +77,6 @@ ALERTS = {
         "mood": "upset",
         "metric": "FollowUpsNeeded",
         "title": "Call ended with the caller still upset",
-        "advice": "Call them back today.",
     },
 }
 
@@ -273,11 +267,9 @@ def metric_line(when, queue, metrics):
 
 
 class Insights:
-    def __init__(self, store, publish, emit=print, contact_url=None):
+    def __init__(self, store, emit=print):
         self.store = store
-        self.publish = publish
         self.emit = emit
-        self.contact_url = contact_url or (lambda contact_id: "")
 
     def handle(self, event, directory):
         detail = event["detail"]
@@ -341,20 +333,19 @@ class Insights:
             if wait is not None:
                 metrics["WaitSeconds"] = wait
         elif stage == "ended":
-            metrics[self.outcome(old, detail, attributes)] = 1
+            metrics = {self.outcome(old, detail, attributes): 1, "Ended": 1}
         if metrics:
             self.emit(metric_line(when, queue, metrics))
         # Checked again when an agent answers, in case the first look failed.
         if stage in ("queued", "answered") and may_be_sick(attributes):
-            self.told_assistant(contact_id, when, {**old, **fields})
+            self.told_assistant(contact_id, when, queue)
         return stage
 
-    def told_assistant(self, contact_id, when, row):
+    def told_assistant(self, contact_id, when, queue):
         alert = ALERTS[TOLD_ASSISTANT]
         marks = {"safety": True, "lastAlert": alert["title"], "lastAlertLevel": alert["level"], "lastAlertAt": when}
         if self.store.add_alert(contact_id, TOLD_ASSISTANT, marks) is not None:
-            self.emit(metric_line(when, row.get("queue", "Assistant"), {alert["metric"]: 1}))
-            self.publish(*self.message(contact_id, alert, row))
+            self.emit(metric_line(when, queue, {alert["metric"]: 1}))
 
     @staticmethod
     def outcome(old, detail, attributes):
@@ -365,7 +356,7 @@ class Insights:
         if detail.get("queueInfo") or old.get("stage") == "queued":
             return "Abandoned"
         # The assistant says so when the caller needs nothing more. Everyone
-        # else hung up partway, or called while the line was closed.
+        # else hung up partway.
         return "SelfServed" if attributes.get("assistantOutcome") == "resolved" else "LeftEarly"
 
     def rule_match(self, event, detail, directory, simulated):
@@ -408,41 +399,14 @@ class Insights:
         if old is None:
             return None
 
-        row = {**old, **fields}
         # A caller who told the assistant first is already counted.
         if not (action == "SAFETY_REPORT" and old.get("safety")):
-            self.emit(metric_line(when, row.get("queue", "Assistant"), {alert["metric"]: 1}))
+            self.emit(metric_line(when, fields.get("queue") or old.get("queue") or "Assistant", {alert["metric"]: 1}))
         if alert["mood"] != old.get("mood"):
             sentiment = "negative" if alert["mood"] == "upset" else "positive"
             optional("sentiment", lambda: directory.set_sentiment(contact_id, initial_id, sentiment), None)
-        if alert["level"] != "good":
-            self.publish(*self.message(contact_id, alert, row))
         return action
 
-    def message(self, contact_id, alert, row):
-        tier = row.get("vipTier", "none")
-        who = row.get("customerName", "Unknown caller") + (f" ({tier} VIP)" if tier in ("gold", "platinum") else "")
-        subject = ("[DEMO] " if row.get("simulated") else "") + f"{alert['title']}: {who}"
-        lines = [
-            alert["title"] + ".",
-            "",
-            f"Caller: {who}",
-            f"Language: {'Spanish' if row.get('language') == 'es' else 'English'}",
-            f"Queue: {row.get('queueName', 'not queued')}",
-            f"Agent: {row.get('agent', 'not answered yet')}",
-            f"Reason for calling: {row.get('intent', 'unknown').replace('_', ' ')}",
-        ]
-        if row.get("assistantSummary"):
-            lines.append(f"Noted by the assistant: {row['assistantSummary']}")
-        lines += ["", f"What to do: {alert['advice']}"]
-        if row.get("simulated"):
-            lines.append("This is a simulated call.")
-        elif self.contact_url(contact_id):
-            lines.append(f"Open the call: {self.contact_url(contact_id)}")
-        # Amazon SNS allows 100 ASCII characters in a subject, so "Marín"
-        # becomes "Marin" there. The message keeps the accent.
-        subject = unicodedata.normalize("NFKD", subject).encode("ascii", "ignore").decode()[:100]
-        return subject, "\n".join(lines), alert["level"]
 
 
 _app = None
@@ -451,24 +415,8 @@ _app = None
 def _build():
     import boto3
 
-    topic = os.environ["ALERT_TOPIC_ARN"]
-    sns = boto3.client("sns")
-
-    def publish(subject, message, level):
-        sns.publish(
-            TopicArn=topic,
-            Subject=subject,
-            Message=message,
-            MessageAttributes={"level": {"DataType": "String", "StringValue": level}},
-        )
-
-    url = os.environ["CONNECT_URL"]
-    insights = Insights(
-        TableStore(boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])),
-        publish,
-        contact_url=lambda contact_id: f"{url}/contact-trace-records/details/{contact_id}",
-    )
-    return insights, ConnectDirectory(boto3.client("connect"), os.environ["INSTANCE_ID"])
+    store = TableStore(boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"]))
+    return Insights(store), ConnectDirectory(boto3.client("connect"), os.environ["INSTANCE_ID"])
 
 
 def handler(event, context):

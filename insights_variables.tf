@@ -15,12 +15,6 @@ variable "recording_bucket_force_destroy" {
   default     = true
 }
 
-variable "alert_emails" {
-  description = "Email addresses that receive supervisor alerts. AWS sends each one a confirmation link first. Empty sends no email; alerts still show on the dashboard."
-  type        = set(string)
-  default     = []
-}
-
 variable "recall_surge_calls" {
   description = "Calls joining the Recall queues within 5 minutes that count as a recall surge."
   type        = number

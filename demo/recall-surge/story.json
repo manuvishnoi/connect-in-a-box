@@ -10,7 +10,7 @@
     {"at": 298, "who": "Supervisor", "text": "The supervisor joins Diego's call to back up Mateo."},
     {"at": 360, "who": "Supervisor", "mark": "Two agents moved", "text": "The supervisor moves Jordan and Lee from Orders and Support to Recall."},
     {"at": 440, "who": "Assistant", "text": "A caller takes the offer of a callback and keeps their place in line."},
-    {"at": 616, "who": "Dashboard", "text": "Sam's call ended badly, so it lands on the follow-up list."},
+    {"at": 616, "who": "Dashboard", "text": "Sam's call ended badly, so it counts under Call back today."},
     {"at": 690, "who": "Dashboard", "mark": "Recall line clear", "text": "Nobody is waiting on the recall line."},
     {"at": 820, "who": "Crunch Co.", "text": "Back to normal. The assistant is handling most calls again."}
   ],
