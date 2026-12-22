@@ -78,6 +78,8 @@ variable "security_profiles" {
     "Team Supervisor" = {
       description  = "Manages agents, queues, and reporting"
       base_profile = "CallCenterManager"
+      # Lets supervisors see step-by-step guides, such as the Crunch Co. screen.
+      permissions = ["CustomViews.Access"]
       # These actions are hard to undo, so they are left to admins.
       excluded_permissions = [
         "ContactFlowModules.Delete",
@@ -89,6 +91,8 @@ variable "security_profiles" {
     "Team Agent" = {
       description  = "Handles contacts in the Contact Control Panel"
       base_profile = "Agent"
+      # Lets agents see step-by-step guides, such as the Crunch Co. screen.
+      permissions = ["CustomViews.Access"]
     }
   }
 

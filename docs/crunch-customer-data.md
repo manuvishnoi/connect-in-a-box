@@ -34,11 +34,13 @@ Recognizes a caller. Call it first in the main flow.
 | `openOrderCount` | Orders not yet delivered, such as `2` |
 | `latestOrderId`, `latestOrderStatus`, `latestOrderSummary` | Newest order. Status values are listed under crunch-order-status. |
 | `recallAffected` | `true` if any of the customer's orders contains a recalled batch |
-| `recallOrderId`, `recallBatchId`, `recallProduct`, `recallReason`, `recallSeverity` | The most severe match, or `""`. Severity is `high` or `moderate`. |
+| `recallOrderId`, `recallBatchId`, `recallProduct`, `recallReason`, `recallSeverity`, `recallAction` | The most severe match, or `""`. Severity is `high` or `moderate`. |
 | `openCaseId`, `openCaseSummary` | Newest open case, or `""` |
 | `greeting` | One sentence to speak, in the customer's language |
 
 Save `customerId`, `customerName`, `vipTier`, and `language` as contact attributes. Also save `$.ContactId` as `callContactId`, which the agent's screen needs.
+
+The function also returns keys that start with `screen`. They are ready-made text for the agent's screen, and only that screen should use them.
 
 ## crunch-order-status
 
@@ -76,7 +78,7 @@ Opens a case. It is safe to call twice: the same `contactId` and `intent` return
 | `summary` | no | What the caller said. Cut to 500 characters. |
 | `illness` | no | `true` if someone got sick. Always makes the case `high`. |
 | `customerId`, `phone`, `language` | no | As above |
-| `orderId`, `batchId` | no | What the case is about |
+| `orderId`, `batchId` | no | What the case is about. `batchId` can be `LOT-4417` or `4417`. A batch we are not recalling is ignored. |
 | `contactId` | no | Defaults to the first contact ID of the call |
 
 | Output | Values |
@@ -84,7 +86,7 @@ Opens a case. It is safe to call twice: the same `contactId` and `intent` return
 | `created` | `true` if new, `false` if this contact already had the case |
 | `caseId` | Such as `CASE-482913` |
 | `customerId`, `intent` | As stored |
-| `urgency` | `normal` or `high`, after the rules. Copy this back to the contact attribute. |
+| `urgency` | `normal` or `high`. A `recall` case about a batch with `high` severity is always `high`. Copy this back to the contact attribute. |
 | `spokenSummary` | Confirmation to say to the caller, in `language` |
 
 ## Agent's screen
@@ -101,3 +103,40 @@ Opens a case. It is safe to call twice: the same `contactId` and `intent` return
 ```
 
 It reads the contact attributes `customerId`, `customerName`, `vipTier`, `language`, `intent`, `urgency`, `sentiment`, and `callContactId`.
+
+Agents need the `CustomViews.Access` permission to see it. The default `Team Agent` and `Team Supervisor` profiles in `variables.tf` include it. If `terraform.tfvars` sets its own `security_profiles`, add it there.
+
+## Demo callers
+
+| Customer | Phone | Language | VIP | What makes them interesting |
+| --- | --- | --- | --- | --- |
+| Maya Okafor, `C1001` | +1 512-555-0101 | English | platinum | Two orders with recalled peanut batch `LOT-4417`, one still on hold |
+| Diego Marín, `C1002` | +1 305-555-0102 | Spanish | none | Recalled snack already delivered, new order on its way |
+| Priya Raman, `C1003` | +1 206-555-0103 | English | gold | Delayed order, and an old one with the date-label recall `LOT-4423` |
+| Lucía Benítez, `C1004` | +1 210-555-0104 | Spanish | platinum | Large order arriving today, recalled batch `LOT-4418` delivered |
+| Tom Whitlock, `C1005` | +1 312-555-0105 | English | none | Order placed today, no recall |
+| Aiko Tanaka, `C1006` | +1 415-555-0106 | English | none | Order arriving tomorrow, no recall |
+| Sam Delacroix, `C1007` | +1 504-555-0107 | English | gold | Date-label recall only |
+| Nora Lindqvist, `C1008` | +1 612-555-0108 | English | none | New customer without orders |
+
+Nobody can call from these numbers. To be recognized when you call from a real phone, map it to a customer in `terraform.tfvars`, which Git ignores:
+
+```hcl
+crunch_demo_callers = { "+1XXXXXXXXXX" = "C1001" }
+```
+
+Order dates are stored as days from today, so the demo does not go stale. The data is in `data/crunch-customer/`. Cases delete themselves after 30 days and keep only the last four digits of the caller's number.
+
+## Tests
+
+Neither command needs AWS credentials or creates anything in AWS.
+
+```bash
+uv run --python 3.14 --with pytest --with 'moto[dynamodb]' --with boto3 pytest tests
+```
+
+```bash
+terraform test
+```
+
+They cannot check that Amazon Connect accepts and draws the agent's screen. Connect only checks a flow when it is created, so test that screen first after going live.

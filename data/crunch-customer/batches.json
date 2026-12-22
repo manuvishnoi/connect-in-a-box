@@ -1,0 +1,5 @@
+[
+  {"batchId": "LOT-4417", "product": "Blazin' Chili Lime", "severity": "high", "reason": "Undeclared peanuts", "reasonEs": "Cacahuates no declarados", "action": "Do not eat it. Full refund and free replacement."},
+  {"batchId": "LOT-4418", "product": "Blazin' Chili Lime", "severity": "high", "reason": "Undeclared peanuts", "reasonEs": "Cacahuates no declarados", "action": "Do not eat it. Full refund and free replacement."},
+  {"batchId": "LOT-4423", "product": "Blazin' Chili Lime", "severity": "moderate", "reason": "Wrong best-by date on the bag", "reasonEs": "Fecha de caducidad incorrecta en la bolsa", "action": "Check the date on the bag. Refund or replacement on request."}
+]

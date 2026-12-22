@@ -1,0 +1,14 @@
+[
+  {"orderId": "CR-20418", "customerId": "C1001", "status": "recall_hold", "items": "24 x Blazin' Chili Lime, 12 x Sea Salt Crunch", "total": "$118.80", "orderedDaysAgo": 2, "dueInDays": 4, "carrier": "ParcelHop", "batchId": "LOT-4417"},
+  {"orderId": "CR-20377", "customerId": "C1001", "status": "delivered", "items": "48 x Blazin' Chili Lime", "total": "$158.40", "orderedDaysAgo": 16, "dueInDays": -11, "carrier": "ParcelHop", "batchId": "LOT-4417"},
+  {"orderId": "CR-20405", "customerId": "C1002", "status": "delivered", "items": "6 x Blazin' Chili Lime, 6 x Ranch Crunch", "total": "$41.70", "orderedDaysAgo": 8, "dueInDays": -4, "carrier": "ParcelHop", "batchId": "LOT-4417"},
+  {"orderId": "CR-20421", "customerId": "C1002", "status": "shipped", "items": "12 x Ranch Crunch", "total": "$39.60", "orderedDaysAgo": 1, "dueInDays": 2, "carrier": "QuickCrate", "batchId": ""},
+  {"orderId": "CR-20415", "customerId": "C1003", "status": "delayed", "items": "36 x Truffle Crunch", "total": "$172.80", "orderedDaysAgo": 6, "dueInDays": 3, "carrier": "QuickCrate", "batchId": ""},
+  {"orderId": "CR-20360", "customerId": "C1003", "status": "delivered", "items": "12 x Blazin' Chili Lime", "total": "$47.40", "orderedDaysAgo": 21, "dueInDays": -17, "carrier": "ParcelHop", "batchId": "LOT-4423"},
+  {"orderId": "CR-20419", "customerId": "C1004", "status": "out_for_delivery", "items": "60 x Sea Salt Crunch, 24 x Ranch Crunch", "total": "$264.00", "orderedDaysAgo": 3, "dueInDays": 0, "carrier": "ParcelHop", "batchId": ""},
+  {"orderId": "CR-20398", "customerId": "C1004", "status": "delivered", "items": "24 x Blazin' Chili Lime", "total": "$79.20", "orderedDaysAgo": 11, "dueInDays": -7, "carrier": "ParcelHop", "batchId": "LOT-4418"},
+  {"orderId": "CR-20422", "customerId": "C1005", "status": "processing", "items": "6 x Sea Salt Crunch", "total": "$19.80", "orderedDaysAgo": 0, "dueInDays": 5, "carrier": "ParcelHop", "batchId": ""},
+  {"orderId": "CR-20409", "customerId": "C1006", "status": "shipped", "items": "12 x Maple Pecan Crunch, 6 x Truffle Crunch", "total": "$76.20", "orderedDaysAgo": 4, "dueInDays": 1, "carrier": "QuickCrate", "batchId": ""},
+  {"orderId": "CR-20383", "customerId": "C1006", "status": "delivered", "items": "12 x Sea Salt Crunch", "total": "$39.60", "orderedDaysAgo": 14, "dueInDays": -10, "carrier": "QuickCrate", "batchId": ""},
+  {"orderId": "CR-20412", "customerId": "C1007", "status": "delivered", "items": "36 x Blazin' Chili Lime", "total": "$142.20", "orderedDaysAgo": 7, "dueInDays": -3, "carrier": "ParcelHop", "batchId": "LOT-4423"}
+]

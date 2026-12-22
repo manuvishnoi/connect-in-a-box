@@ -16,3 +16,7 @@ crash.*.log
 .env.*
 *.pem
 *.key
+
+# Python
+__pycache__/
+.pytest_cache/
